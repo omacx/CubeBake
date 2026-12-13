@@ -1,0 +1,11 @@
+// Ordered 4x4 shadow-map coverage, independent of frame time.
+// All overlapping casters use the same lattice: partial coverage does
+// not become an opaque shadow merely because many cards overlap.
+bool KeepShadowCoverage(uint2 pixel,float coverage)
+{
+    if(coverage>=1)return true;
+    if(coverage<=0)return false;
+    const uint x=pixel.x,y=pixel.y;
+    const uint rank=((x^y)&1u)*8u+(y&1u)*4u+(((x^y)>>1u)&1u)*2u+((y>>1u)&1u);
+    return float(rank)+.5<coverage*16;
+}

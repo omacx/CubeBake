@@ -1,0 +1,2 @@
+#define IMPOSTOR_BLEND_FOLIAGE 1
+#include "Impostor.azsl"

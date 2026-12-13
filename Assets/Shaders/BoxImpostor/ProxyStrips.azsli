@@ -1,0 +1,92 @@
+// Depth-derived bounds are projected into eight screen-card bands. This is
+// vertex-only work; the existing depth/color reconstruction is unchanged.
+float4 StripLow(uint i)
+{
+    if(i==0) return MaterialSrg::m_stripLow0;
+    if(i==1) return MaterialSrg::m_stripLow1;
+    if(i==2) return MaterialSrg::m_stripLow2;
+    if(i==3) return MaterialSrg::m_stripLow3;
+    if(i==4) return MaterialSrg::m_stripLow4;
+    if(i==5) return MaterialSrg::m_stripLow5;
+    if(i==6) return MaterialSrg::m_stripLow6;
+    return MaterialSrg::m_stripLow7;
+}
+float4 StripHigh(uint i)
+{
+    if(i==0) return MaterialSrg::m_stripHigh0;
+    if(i==1) return MaterialSrg::m_stripHigh1;
+    if(i==2) return MaterialSrg::m_stripHigh2;
+    if(i==3) return MaterialSrg::m_stripHigh3;
+    if(i==4) return MaterialSrg::m_stripHigh4;
+    if(i==5) return MaterialSrg::m_stripHigh5;
+    if(i==6) return MaterialSrg::m_stripHigh6;
+    return MaterialSrg::m_stripHigh7;
+}
+float4 ProjectStripBounds(float3 lo,float3 hi,float3 right,float3 up,float3 direction,float distance,bool orthographic)
+{
+    const float3 center=(lo+hi)*.5,extent=(hi-lo)*.5;
+    const float depth=dot(center,direction),radius=dot(extent,abs(direction));
+    if(!orthographic && distance<=depth+radius+1e-4) return float4(-1,-1,1,1);
+    const float nearScale=orthographic ? 1.0 : distance/(distance-depth+radius);
+    const float farScale=orthographic ? 1.0 : distance/(distance-depth-radius);
+    const float2 c=float2(dot(center,right),dot(center,up));
+    const float2 e=float2(dot(extent,abs(right)),dot(extent,abs(up)));
+    const float2 a=(c-e)*nearScale,b=(c-e)*farScale,d=(c+e)*nearScale,f=(c+e)*farScale;
+    return float4(min(min(a,b),min(d,f)),max(max(a,b),max(d,f)));
+}
+float FitProxyStrip(float side,uint band,float3 right,float3 up,float3 direction,float distance,bool orthographic)
+{
+    band=min(band,7u);
+    const float bottom=-1+.25*band,top=bottom+.25;
+    float left=1,rightEdge=-1;
+    for(uint i=0;i<8;++i)
+    {
+        const float4 lo=StripLow(i),hi=StripHigh(i);
+        if(lo.w<.5) continue;
+        const float4 bounds=ProjectStripBounds(lo.xyz,hi.xyz,right,up,direction,distance,orthographic);
+        if(bounds.w<bottom || bounds.y>top) continue;
+        left=min(left,bounds.x-.001);rightEdge=max(rightEdge,bounds.z+.001);
+    }
+    if(rightEdge<left) return 0; // Both sides coincide: empty strip, no fragments.
+    return side<0 ? clamp(left,-1.0,1.0) : clamp(rightEdge,-1.0,1.0);
+}
+
+// Padded AABBs encompass every reconstructed section, including transparent
+// mask cells. This is a conservative front plane, not the actual hit depth.
+float SharedSurfaceFront(float3 direction)
+{
+    float front=-1e20;
+    for(uint i=0;i<8;++i)
+    {
+        const float4 lo=StripLow(i),hi=StripHigh(i);
+        if(lo.w<.5)continue;
+        const float3 corner=select(direction>=0,hi.xyz,lo.xyz);
+        front=max(front,dot(corner,direction));
+    }
+    return front+.002;
+}
+
+// Connected camera and shadow strips: reuse the existing eight 3D
+// cluster bounds. Clip the vertical extent as well as the width, and
+// use only clusters intersecting this strip to bound its nearest depth.
+float2 FitConnectedStrip(float2 position,uint band,float3 right,float3 up,float3 direction,float distance,bool orthographic,out float front)
+{
+    band=min(band,7u);
+    const float bottom=-1+.25*band,top=bottom+.25;
+    float left=1,rightEdge=-1,lowY=1,highY=-1;
+    front=-1e20;
+    for(uint i=0;i<8;++i)
+    {
+        const float4 lo=StripLow(i),hi=StripHigh(i);
+        if(lo.w<.5)continue;
+        const float4 bounds=ProjectStripBounds(lo.xyz,hi.xyz,right,up,direction,distance,orthographic);
+        if(bounds.w<bottom||bounds.y>top)continue;
+        left=min(left,bounds.x-.001);rightEdge=max(rightEdge,bounds.z+.001);
+        lowY=min(lowY,bounds.y-.001);highY=max(highY,bounds.w+.001);
+        front=max(front,dot(select(direction>=0,hi.xyz,lo.xyz),direction));
+    }
+    if(rightEdge<left)return float2(0,position.y);
+    front+=.002;
+    return float2(position.x<0?clamp(left,-1,1):clamp(rightEdge,-1,1),
+        clamp(position.y,max(bottom,lowY),min(top,highY)));
+}

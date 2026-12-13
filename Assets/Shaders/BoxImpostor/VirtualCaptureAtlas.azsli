@@ -1,0 +1,44 @@
+// Logical capture coordinates remain unchanged after offline patch packing.
+bool CapturePhysicalTexel(int2 logical,out int2 physical)
+{
+    physical=logical;
+    if(!MaterialSrg::m_hasPackedCaptures)return true;
+    const uint columns=MaterialSrg::m_cornerLayout==3?3u:(MaterialSrg::m_cornerLayout==2 || MaterialSrg::m_cornerLayout==4 || (MaterialSrg::m_cornerLayout==6 || MaterialSrg::m_cornerLayout==7 || MaterialSrg::m_cornerLayout==8 || MaterialSrg::m_cornerLayout==9 || MaterialSrg::m_cornerLayout==10 || MaterialSrg::m_cornerLayout==11))?7u:4u;
+    const int pitch=int(MaterialSrg::m_tileSize)+4;
+    if(any(logical<0) || logical.x>=int(columns)*pitch || logical.y>=2*pitch)return false;
+    const int2 tile=logical/pitch,local=logical-tile*pitch-2;
+    if(any(local<0) || any(local>=int(MaterialSrg::m_tileSize)))return false;
+    const uint blocks=(MaterialSrg::m_tileSize+15)/16;
+    const uint view=uint(tile.y)*columns+uint(tile.x);
+    const uint page=(view*blocks*blocks+uint(local.y/16)*blocks+uint(local.x/16))*2;
+    uint width,height;MaterialSrg::m_captureOwnership.GetDimensions(width,height);
+    const float4 address=MaterialSrg::m_captureOwnership.Load(int3(int2(page%width,page/width),0));
+    const uint next=page+1;
+    const int4 crop=int4(round(MaterialSrg::m_captureOwnership.Load(int3(int2(next%width,next/width),0))));
+    const int2 offset=local%16-crop.xy;
+    if(any(offset<0)||any(offset>=crop.zw))return false;
+    physical=int2(round(address.x+256*address.y),round(address.z+256*address.w))+offset;
+    return true;
+}
+float4 CaptureColorAt(int2 at)
+{int2 p;if(!CapturePhysicalTexel(at,p))return 0;return MaterialSrg::m_color.Load(int3(p,0));}
+float4 CaptureDepthAt(int2 at)
+{int2 p;if(!CapturePhysicalTexel(at,p))return float4(.5,.5,1,2);return MaterialSrg::m_normalDepth.Load(int3(p,0));}
+float4 CaptureMaskAt(int2 at)
+{int2 p;if(!CapturePhysicalTexel(at,p))return 0;return MaterialSrg::m_captureOwnership.Load(int3(p,0));}
+float4 CaptureSample(float2 uv,bool depth)
+{
+    if(!MaterialSrg::m_hasPackedCaptures)
+    {
+        if(depth)return MaterialSrg::m_normalDepth.SampleLevel(MaterialSrg::m_sampler,uv,0);
+        return MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler,uv,0);
+    }
+    const uint columns=MaterialSrg::m_cornerLayout==3?3u:(MaterialSrg::m_cornerLayout==2 || MaterialSrg::m_cornerLayout==4 || (MaterialSrg::m_cornerLayout==6 || MaterialSrg::m_cornerLayout==7 || MaterialSrg::m_cornerLayout==8 || MaterialSrg::m_cornerLayout==9 || MaterialSrg::m_cornerLayout==10 || MaterialSrg::m_cornerLayout==11))?7u:4u;
+    const float2 pixel=uv*float2(columns,2)*(MaterialSrg::m_tileSize+4)-.5;
+    const int2 at=int2(floor(pixel));const float2 f=frac(pixel);
+    const float4 a=depth?CaptureDepthAt(at):CaptureColorAt(at);
+    const float4 b=depth?CaptureDepthAt(at+int2(1,0)):CaptureColorAt(at+int2(1,0));
+    const float4 c=depth?CaptureDepthAt(at+int2(0,1)):CaptureColorAt(at+int2(0,1));
+    const float4 d=depth?CaptureDepthAt(at+int2(1,1)):CaptureColorAt(at+int2(1,1));
+    return lerp(lerp(a,b,f.x),lerp(c,d,f.x),f.y);
+}

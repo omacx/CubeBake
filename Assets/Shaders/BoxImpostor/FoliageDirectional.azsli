@@ -1,0 +1,18 @@
+// Thin-leaf incidence with a conservative low-frequency envelope fill.
+// No new texture or world light source. Used by the runtime and standalone test.
+#ifdef IMPOSTOR_FOLIAGE_CPP_TEST
+#include <algorithm>
+inline float FoliageDirectIncidence(float facing,float canopyFacing,float transmission)
+{
+    const float leaf=std::clamp(facing,0.f,1.f)+std::clamp(-facing,0.f,1.f)*std::clamp(transmission,0.f,1.f);
+    const float exposed=std::clamp(.5f+.5f*canopyFacing,0.f,1.f);
+    return std::clamp(leaf*(.35f+.65f*exposed)+.55f*std::clamp(canopyFacing,0.f,1.f),0.f,1.f);
+}
+#else
+float FoliageDirectIncidence(float facing,float canopyFacing,float transmission)
+{
+    const float leaf=saturate(facing)+saturate(-facing)*saturate(transmission);
+    const float exposed=saturate(.5+.5*canopyFacing);
+    return saturate(leaf*(.35+.65*exposed)+.55*saturate(canopyFacing));
+}
+#endif

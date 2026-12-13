@@ -1,0 +1,351 @@
+#include "OctantRegions.azsli"
+#include "VirtualCaptureAtlas.azsli"
+// Eight uniformly spaced cube-corner directions. Layout 2 adds six axis views.
+float3 CornerViewDirection(uint view)
+{
+    if(MaterialSrg::m_cornerLayout==3)
+    {
+        const uint axis=view<2?1u:view<4?0u:2u;
+        float3 direction=0;direction[axis]=(view&1)!=0?-1.0:1.0;return direction;
+    }
+    if(view<8)
+    {
+        const float k=.57735026919;
+        return float3((view&1)!=0 ? -k : k,(view&2)!=0 ? -k : k,(view&4)!=0 ? -k : k);
+    }
+    const uint face=view-8;
+    float3 direction=0;direction[face/2]=face%2==0 ? 1.0 : -1.0;return direction;
+}
+float3 CornerViewRight(float3 outward)
+{
+    return abs(outward.z)>.99 ? float3(outward.z,0,0) : normalize(float3(-outward.y,outward.x,0));
+}
+#include "SurfacePatch.azsli"
+#include "OwnershipDecision.azsli"
+
+// Shared corner records: one position per lattice point, cell validity from
+// source connectivity and geometric normals. No source geometry is used here.
+bool SharedCornerSample(float2 uv,uint view,out float height,out float2 slope,out float crossHeight)
+{
+    height=0;slope=0;crossHeight=0;
+    const float4 header=MaterialSrg::m_packedDepth.Load(int3(0,0,0));
+    if(header.x!=147 || header.y!=MaterialSrg::m_tileSize)return false;
+    const uint n=MaterialSrg::m_tileSize,side=n+1,columns=uint(header.w+.5);
+    const float2 pixel=clamp(uv,0,1)*n;const int2 cell=min(int2(floor(pixel)),int2(n-1,n-1));
+    const float2 xy=pixel-float2(cell);
+    const int2 base=int2(view%columns,view/columns)*int(side)+cell+int2(0,1);
+    const float4 a=MaterialSrg::m_packedDepth.Load(int3(base,0));
+    const float4 b=MaterialSrg::m_packedDepth.Load(int3(base+int2(1,0),0));
+    const float4 c=MaterialSrg::m_packedDepth.Load(int3(base+int2(0,1),0));
+    const float4 d=MaterialSrg::m_packedDepth.Load(int3(base+int2(1,1),0));
+    if(a.b<.5 || min(min(a.a,b.a),min(c.a,d.a))<.5)return false;
+    const float4 h=float4(a.r+a.g/512,b.r+b.g/512,c.r+c.g/512,d.r+d.g/512);
+    height=SurfacePatchConnectedHeight(h.x,h.y,h.z,h.w,xy.x,xy.y);
+    slope=float2(lerp(h.y-h.x,h.w-h.z,xy.y),lerp(h.z-h.x,h.w-h.y,xy.x));
+    crossHeight=h.x-h.y-h.z+h.w;return true;
+}
+
+bool CornerPatchHeight(int2 at,int2 tileStart,out float height)
+{
+    height=0;
+    if(any(at<tileStart) || any(at>=tileStart+int(MaterialSrg::m_tileSize))) return false;
+    int2 physical;if(!CapturePhysicalTexel(at,physical))return false;
+    if(MaterialSrg::m_color.Load(int3(physical,0)).a<MaterialSrg::m_cutoff)return false;
+    height=1-2*MaterialSrg::m_normalDepth.Load(int3(physical,0)).a;
+    return height>=-1 && height<=1;
+}
+
+// Samples live at texel centers. Every adjacent cell shares exactly the same
+// edge heights; this is one continuous bilinear field, not independent plates.
+bool CornerPatchField(float3 p,uint view,out float field,out float2 atlasUv,out float3 planeNormal,out int2 anchorTexel,out float crossHeight)
+{
+    const uint columns=MaterialSrg::m_cornerLayout==3?3u:(MaterialSrg::m_cornerLayout==2 || MaterialSrg::m_cornerLayout==4 || MaterialSrg::m_cornerLayout>=6)?7u:4u;
+    const float2 dimensions=float2(columns,2)*(MaterialSrg::m_tileSize+4);
+    const float3 outward=CornerViewDirection(view),right=CornerViewRight(outward),up=cross(outward,right);
+    const float2 uv=float2(dot(p,right),-dot(p,up))*.5+.5;
+    field=0;atlasUv=0;planeNormal=outward;anchorTexel=0;crossHeight=0;
+    if(any(uv<0)||any(uv>=1))return false;
+    const int2 tileStart=int2(view%columns,view/columns)*(MaterialSrg::m_tileSize+4)+2;
+    const float2 pixel=float2(tileStart)+uv*MaterialSrg::m_tileSize;
+    anchorTexel=int2(floor(pixel));
+    float nearest;if(!CornerPatchHeight(anchorTexel,tileStart,nearest))return false;
+    if(MaterialSrg::m_sharedCornerDepth)
+    {
+        float height;float2 slope;
+        if(SharedCornerSample(uv,view,height,slope,crossHeight))
+            planeNormal=outward-right*(slope.x*MaterialSrg::m_tileSize*.5)+up*(slope.y*MaterialSrg::m_tileSize*.5);
+        else {height=nearest;crossHeight=0;}
+        field=dot(p,outward)-height;atlasUv=pixel/dimensions;
+        if(CaptureSample(atlasUv,false).a<.999)atlasUv=(float2(anchorTexel)+.5)/dimensions;
+        return true;
+    }
+    const float2 latticePosition=clamp(pixel-.5,float2(tileStart),float2(tileStart+int(MaterialSrg::m_tileSize)-1));
+    const int2 base=min(int2(floor(latticePosition)),tileStart+int(MaterialSrg::m_tileSize)-2);
+    const float2 xy=latticePosition-float2(base);
+    float a,b,c,d;
+    const bool ha=CornerPatchHeight(base,tileStart,a),hb=CornerPatchHeight(base+int2(1,0),tileStart,b);
+    const bool hc=CornerPatchHeight(base+int2(0,1),tileStart,c),hd=CornerPatchHeight(base+int2(1,1),tileStart,d);
+    float height=nearest;
+    if(ha&&hb&&hc&&hd&&SurfaceHeightContinuous(a,b,c,d,4.0/MaterialSrg::m_tileSize))
+    {
+        height=SurfacePatchConnectedHeight(a,b,c,d,xy.x,xy.y);
+        const float sx=lerp(b-a,d-c,xy.y),sy=lerp(c-a,d-b,xy.x);
+        const float2 active=float2(pixel.x>=tileStart.x+.5&&pixel.x<=tileStart.x+MaterialSrg::m_tileSize-.5?1:0,
+            pixel.y>=tileStart.y+.5&&pixel.y<=tileStart.y+MaterialSrg::m_tileSize-.5?1:0);
+        planeNormal=outward-right*(sx*active.x*MaterialSrg::m_tileSize*.5)+up*(sy*active.y*MaterialSrg::m_tileSize*.5);
+        crossHeight=(a-b-c+d)*active.x*active.y;
+    }
+    // At uncovered texels / depth breaks, retain measured silhouette support;
+    // never interpolate through background into an unrelated surface.
+    field=dot(p,outward)-height;atlasUv=pixel/dimensions;
+    if(CaptureSample(atlasUv,false).a<.999)atlasUv=(float2(anchorTexel)+.5)/dimensions;
+    return true;
+}
+bool CornerDepthField(float3 p,uint view,out float field,out float2 atlasUv)
+{
+    float3 planeNormal;int2 anchor;float crossHeight;
+    return CornerPatchField(p,view,field,atlasUv,planeNormal,anchor,crossHeight);
+}
+
+// Correct the candidate against the continuous field. Moving into the next
+// interpolation cell is allowed; convergence is checked against that cell.
+bool CornerExactPatchHit(float3 origin,float3 ray,uint view,float start,float end,
+    inout float hit,out float2 hitUv)
+{
+    hitUv=0;
+    for(uint iteration=0;iteration<8;++iteration)
+    {
+        float field;float2 uv;float3 normal;int2 anchor;float crossHeight;
+        if(!CornerPatchField(origin+ray*hit,view,field,uv,normal,anchor,crossHeight))return false;
+        const float denominator=dot(ray,normal);
+        const float3 outward=CornerViewDirection(view),right=CornerViewRight(outward),up=cross(outward,right);
+        const float2 pixelRay=float2(dot(ray,right),-dot(ray,up))*MaterialSrg::m_tileSize*.5;
+        const float quadratic=-crossHeight*pixelRay.x*pixelRay.y;
+        const float offset=SurfacePatchRootOffset(field,denominator,quadratic);
+        const float exact=hit+offset;
+        if(exact<start || exact>end)return false;
+        float exactField;float2 exactUv;float3 exactNormal;int2 exactAnchor;float exactCross;
+        if(!CornerPatchField(origin+ray*exact,view,exactField,exactUv,exactNormal,exactAnchor,exactCross))return false;
+        hit=exact;
+        if(abs(exactField)<=1e-5)
+        {
+            if(MaterialSrg::m_cornerLayout==5)
+            {
+                const float3 p=origin+ray*exact;
+                if(!OctantCoordinateInside(p.x,(view&1)!=0) || !OctantCoordinateInside(p.y,(view&2)!=0) ||
+                   !OctantCoordinateInside(p.z,(view&4)!=0))return false;
+            }
+            // Ownership clips the actual hit, never the field used to find it.
+            // Clipping the coarse search creates artificial depth gaps: at high
+            // resolution an owned patch may fit entirely between two search steps.
+            if(MaterialSrg::m_cornerLayout!=10 && MaterialSrg::m_hasCaptureOwnership && (MaterialSrg::m_hasSourceSurfaceCoverage ||
+                (MaterialSrg::m_cornerLayout==3 && view>=2)))
+            {
+                const float4 mask=CaptureMaskAt(exactAnchor);
+                const uint owner=uint(round(mask.r));
+                if(mask.g>.5 && owner>0 && owner!=view+1)return false;
+            }
+            hitUv=exactUv;return true;
+        }
+    }
+    return false;
+}
+
+float3 CornerHitNormal(float2 uv)
+{
+    const float3 n=CaptureSample(uv,true).xyz*2-1;
+    return n*rsqrt(max(dot(n,n),1e-8));
+}
+#include "SurfaceFootprints.azsli"
+#include "FusedSurfaceAtlas.azsli"
+#include "ConnectedSurfaceAtlas.azsli"
+SurfaceSample ResolveCornerViews(VertexOutput input)
+{
+    if(MaterialSrg::m_cornerLayout==9 || MaterialSrg::m_cornerLayout==11)return ResolveConnectedSurfaceAtlas(input);
+    if(MaterialSrg::m_cornerLayout==8)return ResolveFusedSurfaceAtlas(input);
+    if(MaterialSrg::m_cornerLayout==6 || MaterialSrg::m_cornerLayout==7)return ResolveFootprintViews(input);
+    SurfaceSample surface=(SurfaceSample)0;
+    const float3 origin=input.orthographic ? input.localPosition : input.localRayReference;
+    const float3 ray=input.orthographic ? input.localRayReference : input.localPosition-origin;
+    const float3 safe=select(abs(ray)<1e-7,select(ray<0,-1e-7,1e-7),ray);
+    const float3 bounds=MaterialSrg::m_boxHalfExtents+.001;
+    const float3 a=(-bounds-origin)/safe,b=(bounds-origin)/safe;
+    const float3 low=min(a,b),high=max(a,b);
+    const float start=max(max(max(low.x,low.y),low.z),input.orthographic ? -1e20 : 0.0);
+    const float end=min(min(high.x,high.y),high.z);
+    if(start>end) return surface;
+    const uint count=MaterialSrg::m_cornerLayout==3 ? 6u : (MaterialSrg::m_cornerLayout==2 || MaterialSrg::m_cornerLayout==4 || (MaterialSrg::m_cornerLayout==6 || MaterialSrg::m_cornerLayout==7 || MaterialSrg::m_cornerLayout==8 || MaterialSrg::m_cornerLayout==9 || MaterialSrg::m_cornerLayout==10 || MaterialSrg::m_cornerLayout==11)) ? 14u : 8u;
+    const float tolerance=max(.0001,.5/max(float(MaterialSrg::m_tileSize),1.0));
+    float nearest=1e20;
+    float hits[14];float2 hitUvs[14];
+    for(uint i=0;i<14;++i) { hits[i]=1e20;hitUvs[i]=0; }
+    const bool unmasked=MaterialSrg::m_cornerLayout==10;
+    const bool allObservations=unmasked || MaterialSrg::m_cornerLayout==3 || MaterialSrg::m_cornerLayout==5 || MaterialSrg::m_hasSourceSurfaceCoverage;
+    // Facing views first. Opposite observations are only a fallback when none
+    // of those has a valid hit; they never replace a valid foreground result.
+    for(uint phase=0;phase<2;++phase)
+    {
+        if(phase==1 && (nearest<1e20 || allObservations)) break;
+        for(uint view=0;view<count;++view)
+        {
+            const float facing=dot(ray,CornerViewDirection(view));
+            if(!allObservations && (abs(facing)<1e-6 || (phase==0 ? facing>=0 : facing<0))) continue;
+            float viewStart=start,viewEnd=end;
+            if(MaterialSrg::m_cornerLayout==5)
+            {
+                const float3 direction=CornerViewDirection(view);
+                const float3 regionLow=select(direction<0,-bounds,float3(0,0,0));
+                const float3 regionHigh=select(direction<0,float3(0,0,0),bounds);
+                const float3 ta=(regionLow-origin)/safe,tb=(regionHigh-origin)/safe;
+                const float3 nearT=min(ta,tb),farT=max(ta,tb);
+                viewStart=max(viewStart,max(max(nearT.x,nearT.y),nearT.z));
+                viewEnd=min(viewEnd,min(min(farT.x,farT.y),farT.z));
+                if(viewStart>viewEnd)continue;
+            }
+            float previous=viewStart,previousField;float2 previousUv;
+            bool previousValid=CornerDepthField(origin+ray*viewStart,view,previousField,previousUv);
+            for(uint step=1;step<=8;++step)
+            {
+                const float distance=lerp(viewStart,viewEnd,float(step)/8);
+                float field;float2 uv;
+                const bool valid=CornerDepthField(origin+ray*distance,view,field,uv);
+                float hit=1e20;
+                if(valid && abs(field)<=tolerance) hit=distance;
+                if(previousValid && abs(previousField)<=tolerance) hit=min(hit,previous);
+                if(valid && previousValid && field*previousField<0)
+                {
+                    float lo=previous,hi=distance,lf=previousField,hf=field;
+                    for(uint refine=0;refine<4;++refine)
+                    {
+                        const float trial=lerp(lo,hi,clamp(lf/(lf-hf),.05,.95));
+                        float f;float2 trialUv;
+                        if(!CornerDepthField(origin+ray*trial,view,f,trialUv)) break;
+                        if(abs(f)<=tolerance) { hit=min(hit,trial);break; }
+                        if((f>=0)==(lf>=0)) { lo=trial;lf=f; } else { hi=trial;hf=f; }
+                    }
+
+                }
+                if(hit<1e20)
+                {
+                    float2 hitUv;
+                    if(CornerExactPatchHit(origin,ray,view,viewStart,viewEnd,hit,hitUv))
+                    {
+                        const float4 color=CaptureSample(hitUv,false);
+                        if(color.a>=MaterialSrg::m_cutoff)
+                        {
+                            hits[view]=hit;hitUvs[view]=hitUv;
+                            nearest=min(nearest,hit);break;
+                        }
+                    }
+                }
+                previous=distance;previousField=field;previousValid=valid;
+            }
+        }
+    }
+    if(nearest==1e20) return surface;
+    const float agreement=tolerance/max(length(ray),1e-6);
+    uint surfaceOwners[14];
+    uint ownershipFallback=0;
+    const bool ownershipActive=!unmasked && MaterialSrg::m_hasCaptureOwnership && MaterialSrg::m_useCaptureOwnership && MaterialSrg::m_cornerLayout!=3;
+    const uint columns=MaterialSrg::m_cornerLayout==3?3u:(MaterialSrg::m_cornerLayout==2 || MaterialSrg::m_cornerLayout==4 || (MaterialSrg::m_cornerLayout==6 || MaterialSrg::m_cornerLayout==7 || MaterialSrg::m_cornerLayout==8 || MaterialSrg::m_cornerLayout==9 || MaterialSrg::m_cornerLayout==10 || MaterialSrg::m_cornerLayout==11))?7u:4u;
+    const float2 dimensions=float2(columns,2)*(MaterialSrg::m_tileSize+4);
+    for(uint view=0;view<count;++view)
+    {
+        surfaceOwners[view]=view;
+        if(hits[view]>=1e20 || !ownershipActive)continue;
+        const float4 record=CaptureMaskAt(int2(hitUvs[view]*dimensions));
+        const uint encoded=uint(round(record.r));
+        if(record.g<.5 || encoded==0 || encoded>count)continue; // Older prototype: rebake required.
+        const uint owner=encoded-1;
+        surfaceOwners[view]=owner;
+        if(owner==view)continue;
+        ownershipFallback |= 1u<<view;
+        // Use the stored owner's actual tilted surface even when its own
+        // coarse search missed this ray or its camera faces away from us.
+        float ownedHit=hits[view];float2 ownedUv;
+        if(CornerExactPatchHit(origin,ray,owner,start,end,ownedHit,ownedUv) &&
+            abs(ownedHit-hits[view])*length(ray)<=1.5/max(float(MaterialSrg::m_tileSize),1.0))
+        {
+            const float4 target=CaptureMaskAt(int2(ownedUv*dimensions));
+            if(target.g>=.5 && uint(round(target.r))==encoded)
+            {
+                hits[view]=ownedHit;hitUvs[view]=ownedUv;
+                ownershipFallback &= ~(1u<<view);
+            }
+        }
+        // Otherwise retain the original geometry; never create a new hole.
+    }
+    uint selected=count;float selectedHit=1e20;
+    bool keep[14];
+    for(uint view=0;view<count;++view)
+    {
+        keep[view]=hits[view]<1e20;
+        if(!keep[view])continue;
+        if(ownershipActive && surfaceOwners[view]!=view)
+        {
+            const uint owner=surfaceOwners[view];
+            if(CaptureOwnerCanReplace(hits[owner]<1e20,abs(hits[owner]-hits[view]),
+                agreement,dot(CornerHitNormal(hitUvs[owner]),CornerHitNormal(hitUvs[view]))))
+                keep[view]=false;
+        }
+        if(keep[view] && hits[view]<selectedHit) { selected=view;selectedHit=hits[view]; }
+    }
+    // Fail open if inconsistent/old metadata ever proposes a cycle.
+    if(selected==count)
+        for(uint view=0;view<count;++view)
+            if(hits[view]<selectedHit) { selected=view;selectedHit=hits[view]; }
+    if(selected==count)return surface;
+    if(MaterialSrg::m_cornerLayout==3)
+    {
+        // Prefer the immutable main shell at seams. A repair can win only
+        // when it is genuinely in front of that shell, not a competing copy.
+        uint primary=hits[0]<=hits[1]?0u:1u;
+        if(hits[primary]<1e20 && (selected<2 || selectedHit>=hits[primary]-2*agreement))
+        {selected=primary;selectedHit=hits[primary];}
+    }
+    if(MaterialSrg::m_cornerLayout==4)
+    {
+        // Preserve an established corner surface at a seam. A later face may
+        // replace it only when it is genuinely a different foreground surface.
+        uint primary=count;float primaryHit=1e20;
+        for(uint view=0;view<8;++view)
+            if(keep[view] && hits[view]<primaryHit){primary=view;primaryHit=hits[view];}
+        if(primary<8 && (selected<8 || selectedHit>=primaryHit-2*agreement))
+        {selected=primary;selectedHit=primaryHit;}
+    }
+    nearest=selectedHit;
+    surface.color=CaptureSample(hitUvs[selected],false);
+    surface.atlasUv=hitUvs[selected];surface.volumeNormal=CornerHitNormal(hitUvs[selected]);
+    const float3 selectedNormal=surface.volumeNormal;
+    float total=1;
+    for(uint view=0;view<count;++view)
+    {
+        if(view==selected || !keep[view] || abs(hits[view]-nearest)>agreement)continue;
+        if(ownershipActive && surfaceOwners[view]!=surfaceOwners[selected])continue;
+        if(MaterialSrg::m_cornerLayout==3 && (view>=2)!=(selected>=2))continue;
+        if(MaterialSrg::m_cornerLayout==4 && (view>=8)!=(selected>=8))continue;
+        const float3 normal=CornerHitNormal(hitUvs[view]);
+        if(dot(normal,selectedNormal)<.8)continue;
+        surface.color+=CaptureSample(hitUvs[view],false);
+        surface.volumeNormal+=normal;total+=1;
+    }
+    surface.color/=total;
+    surface.volumeNormal*=rsqrt(max(dot(surface.volumeNormal,surface.volumeNormal),1e-8));
+    if(MaterialSrg::m_captureColors)
+    {
+        surface.color.rgb=.15+.85*frac(float3(.37,.61,.83)*float((ownershipActive?surfaceOwners[selected]:selected)+1));
+        if(MaterialSrg::m_cornerLayout==3)
+            surface.color.rgb=selected<2?float3(.12,.72,.9):float3(.95,.3,.65);
+        if(MaterialSrg::m_cornerLayout==4)
+            surface.color.rgb=selected<8?float3(.12,.72,.9):float3(.95,.3,.65);
+        // Do not disguise fallback geometry as a successful owner patch.
+        if((ownershipFallback & (1u<<selected))!=0)
+            surface.color.rgb=float3(1.0,.03,.03);
+    }
+    surface.localHit=origin+ray*nearest;
+    const float3 worldHit=input.orthographic ? input.worldPosition+input.worldRayReference*nearest :
+        lerp(input.worldRayReference,input.worldPosition,nearest);
+    const float4 clipHit=mul(ViewSrg::m_viewProjectionMatrix,float4(worldHit,1));
+    clip(clipHit.w-1e-6);
+    surface.depth=clipHit.z/clipHit.w;clip(min(surface.depth,1-surface.depth));return surface;
+}

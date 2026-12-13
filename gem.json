@@ -1,0 +1,29 @@
+{
+  "gem_name": "BoxImpostor",
+  "version": "0.1.0",
+  "display_name": "CubeBake (Beta)",
+  "license": "MIT",
+  "origin": "omacx",
+  "type": "Code",
+  "summary": "Automatic multi-view impostors and LODs for O3DE. Experimental 0.1.0 beta.",
+  "canonical_tags": [
+    "Gem"
+  ],
+  "user_tags": [
+    "Impostor",
+    "BoxImpostor",
+    "CubeBake",
+    "LOD"
+  ],
+  "platforms": [
+    "Windows"
+  ],
+  "dependencies": [
+    "Atom_Feature_Common",
+    "CommonFeaturesAtom"
+  ],
+  "compatible_engines": [
+    "o3de-sdk==2.8.0"
+  ],
+  "engine_api_dependencies": []
+}

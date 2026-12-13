@@ -1,0 +1,5 @@
+// Shared boundary convention: center-plane points belong to the positive half.
+bool OctantCoordinateInside(float coordinate,bool negative)
+{
+    return negative ? coordinate<0.0f : coordinate>=0.0f;
+}

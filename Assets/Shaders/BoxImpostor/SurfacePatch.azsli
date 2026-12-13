@@ -1,0 +1,57 @@
+// Shared by the runtime shader and the CPU reconstruction tests.
+// Heights are object-space distances along the capture direction.
+float SurfacePatchSlope(float center, float negative, float positive,
+    float negativeOuter, float positiveOuter, bool hasNegative, bool hasPositive,
+    bool hasNegativeOuter, bool hasPositiveOuter, float tolerance)
+{
+    const float left=center-negative, right=positive-center;
+    if(hasNegative && hasPositive && abs(left-right)<=tolerance)
+        return .5f*(left+right);
+    // A one-sided fit permits a ledge without joining its two surfaces.
+    const bool leftFit=hasNegative && hasNegativeOuter && abs(left-(negative-negativeOuter))<=tolerance;
+    const bool rightFit=hasPositive && hasPositiveOuter && abs(right-(positiveOuter-positive))<=tolerance;
+    if(leftFit && rightFit) return abs(left)<=abs(right)?left:right;
+    if(leftFit) return left;
+    if(rightFit) return right;
+    // Insufficient evidence for a slope: keep the measured sample in place.
+    return 0.0f;
+}
+float SurfacePatchHeight(float center,float slopeX,float slopeY,float offsetX,float offsetY)
+{
+    return center+slopeX*offsetX+slopeY*offsetY;
+}
+
+// Exact intersection correction for an unnormalized plane equation.
+float SurfacePatchRayDistance(float candidate,float field,float rayDotPlaneNormal)
+{
+    return candidate-field/rayDotPlaneNormal;
+}
+
+// C0-continuous height patch: adjacent texels read identical edge vertices.
+float SurfacePatchConnectedHeight(float a,float b,float c,float d,float x,float y)
+{
+    return (a*(1-x)+b*x)*(1-y)+(c*(1-x)+d*x)*y;
+}
+
+// A ray through a bilinear height patch has a quadratic field. Solving it as
+// a plane with three Newton iterations can miss a valid grazing intersection.
+float SurfacePatchRootOffset(float field,float derivative,float quadratic)
+{
+    if(abs(field)<1e-7f)return 0.0f;
+    if(abs(quadratic)<1e-12f)return abs(derivative)>1e-12f ? -field/derivative : 1e20f;
+    const float discriminant=derivative*derivative-4.0f*quadratic*field;
+    if(discriminant<0.0f)return 1e20f;
+    const float root=float(sqrt(discriminant));
+    const float q=-.5f*(derivative+(derivative>=0.0f?root:-root));
+    if(abs(q)<1e-12f)return -derivative/(2.0f*quadratic);
+    const float a=q/quadratic,b=field/q;
+    return abs(a)<abs(b)?a:b;
+}
+
+// Reject a real depth break before filtering. Covered, continuous neighbors
+// share their samples exactly, including on curved surfaces.
+bool SurfaceHeightContinuous(float a,float b,float c,float d,float maximumStep)
+{
+    return abs(a-b)<=maximumStep && abs(a-c)<=maximumStep &&
+        abs(b-d)<=maximumStep && abs(c-d)<=maximumStep;
+}

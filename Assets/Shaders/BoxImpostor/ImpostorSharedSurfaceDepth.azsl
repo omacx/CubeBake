@@ -1,0 +1,3 @@
+#define IMPOSTOR_SHARED_SURFACE_DEPTH 1
+#define SV_Depth SV_DepthLessEqual
+#include "Impostor.azsl"

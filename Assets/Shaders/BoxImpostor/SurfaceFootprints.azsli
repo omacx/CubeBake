@@ -1,0 +1,186 @@
+// Bounded surface-oriented footprints. Slopes and growth limits are baked;
+// this is not the full two-pass EWA splatting algorithm.
+bool FootprintPlane(int2 at,int2 tileStart,out float height,out float4 plane,out bool connected)
+{
+    height=0;plane=0;connected=false;
+    if(any(at<tileStart)||any(at>=tileStart+int(MaterialSrg::m_tileSize)))return false;
+    plane=MaterialSrg::m_captureOwnership.Load(int3(at,0));
+    if(MaterialSrg::m_cornerLayout==7)
+    {
+        connected=all(plane>=-1)&&all(plane<=1);
+        if(connected){height=dot(plane,float4(.25,.25,.25,.25));return true;}
+        plane.ba-=2;
+    }
+    if(min(plane.b,plane.a)<=0)return false;
+    height=1-2*MaterialSrg::m_normalDepth.Load(int3(at,0)).a;
+    return height>=-1&&height<=1;
+}
+bool FootprintField(float3 p,uint view,out float field)
+{
+    const float3 outwards=CornerViewDirection(view),right=CornerViewRight(outwards),up=cross(outwards,right);
+    const float2 pixel=float2(dot(p,right),-dot(p,up))*.5*MaterialSrg::m_tileSize+.5*MaterialSrg::m_tileSize;
+    const int2 start=int2(view%7,view/7)*(MaterialSrg::m_tileSize+4)+2;
+    const int2 at=int2(floor(pixel));float h;float4 plane;field=0;
+    bool connected;if(!FootprintPlane(start+at,start,h,plane,connected))return false;
+    const float2 delta=pixel-(float2(at)+.5);
+    field=dot(p,outwards)-(connected?
+        SurfacePatchConnectedHeight(plane.x,plane.y,plane.z,plane.w,delta.x+.5,delta.y+.5):
+        h+dot(plane.xy,delta));
+    return true;
+}
+// Exact ray/bilinear-cell intersection. Both roots are considered because a
+// grazing ray may intersect a curved cell twice. No tessellated mesh is created.
+bool ConnectedFootprintHit(float3 origin,float3 ray,float3 outward,float3 right,float3 up,
+    int2 local,float4 h,float size,float seed,float low,float high,
+    out float hit,out float3 n,out float2 delta)
+{
+    hit=1e20;n=outward;delta=0;
+    const float3 p=origin+ray*seed;
+    const float2 xy=float2(dot(p,right),-dot(p,up))*.5*size+.5*size-float2(local);
+    const float2 velocity=float2(dot(ray,right),-dot(ray,up))*.5*size;
+    const float b=h.y-h.x,c=h.z-h.x,d=h.x-h.y-h.z+h.w;
+    const float field=dot(p,outward)-SurfacePatchConnectedHeight(h.x,h.y,h.z,h.w,xy.x,xy.y);
+    const float derivative=dot(ray,outward)-(b+d*xy.y)*velocity.x-(c+d*xy.x)*velocity.y;
+    const float quadratic=-d*velocity.x*velocity.y;
+    const float first=SurfacePatchRootOffset(field,derivative,quadratic);
+    for(uint root=0;root<2;++root)
+    {
+        if(root==1&&abs(quadratic)<1e-12)break;
+        const float offset=root==0?first:-derivative/quadratic-first;
+        const float t=seed+offset;
+        const float2 at=xy+velocity*offset;
+        if(t<low||t>high||t>=hit||any(at< -1e-5)||any(at>1.00001))continue;
+        const float residual=field+offset*(derivative+quadratic*offset);
+        if(abs(residual)>1e-4)continue;
+        hit=t;delta=at-.5;
+        n=outward-right*((b+d*at.y)*size*.5)+up*((c+d*at.x)*size*.5);
+    }
+    return hit<1e20;
+}
+bool FootprintExact(float3 origin,float3 ray,uint view,float low,float high,float seed,
+    out float hit,out float2 uv,out float3 normal,out float4 color)
+{
+    hit=1e20;uv=0;normal=0;color=0;
+    const float3 outwards=CornerViewDirection(view),right=CornerViewRight(outwards),up=cross(outwards,right);
+    const float size=float(MaterialSrg::m_tileSize);
+    const int2 tile=int2(view%7,view/7)*(MaterialSrg::m_tileSize+4)+2;
+    const float2 dimensions=float2(7,2)*(size+4);
+    const float scale=clamp(MaterialSrg::m_surfaceFootprintScale,1.0,2.0);
+    const float agreement=.5/max(size*length(ray),1e-6);
+    float total=0;float3 geometricNormal=0;
+    float correction=seed;float correctionError=1e20;
+    for(uint attempt=0;attempt<2;++attempt)
+    {
+        const float3 seedPoint=origin+ray*seed;
+        const float2 source=float2(dot(seedPoint,right),-dot(seedPoint,up))*.5*size+.5*size;
+        const int2 base=int2(floor(source-.5));
+        for(uint corner=0;corner<4;++corner)
+        {
+            const int2 local=base+int2(corner&1,corner>>1),at=tile+local;
+            float h;float4 plane;bool connected;if(!FootprintPlane(at,tile,h,plane,connected))continue;
+            float3 n;float t;float2 delta;float2 radius;
+            if(connected)
+            {
+                if(!ConnectedFootprintHit(origin,ray,outwards,right,up,local,plane,size,seed,low,high,t,n,delta))continue;
+                radius=float2(.5,.5);
+            }
+            else
+            {
+                n=outwards-right*(plane.x*size*.5)+up*(plane.y*size*.5);
+                const float denominator=dot(ray,n);if(abs(denominator)<1e-7)continue;
+                const float2 center=(float2(local)+.5)*2/size-1;
+                const float3 centerPoint=outwards*h+right*center.x-up*center.y;
+                t=dot(centerPoint-origin,n)/denominator;
+                if(t<low||t>high)continue;
+                if(abs(t-seed)<correctionError){correctionError=abs(t-seed);correction=t;}
+                const float3 p=origin+ray*t;
+                const float2 pixel=float2(dot(p,right),-dot(p,up))*.5*size+.5*size;
+                delta=pixel-(float2(local)+.5);
+                radius=min(plane.ba,float2(.5*scale,.5*scale));
+                if(any(abs(delta)>radius+1e-5))continue;
+            }
+            if(abs(t-seed)<correctionError){correctionError=abs(t-seed);correction=t;}
+            float2 sampleUv=(float2(at)+.5+clamp(delta,-.49,.49))/dimensions;
+            float4 c=MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler,sampleUv,0);
+            if(c.a<.999){sampleUv=(float2(at)+.5)/dimensions;c=MaterialSrg::m_color.Load(int3(at,0));}
+            if(c.a<MaterialSrg::m_cutoff)continue;
+            const float3 ng=normalize(n);
+            const float weight=max(.001,(1-abs(delta.x)/(radius.x+.001))*(1-abs(delta.y)/(radius.y+.001)));
+            const float3 shading=MaterialSrg::m_normalDepth.SampleLevel(MaterialSrg::m_sampler,sampleUv,0).xyz*2-1;
+            if(t<hit-agreement)
+            {hit=t;uv=sampleUv;normal=shading*weight;color=c*weight;total=weight;geometricNormal=ng;}
+            else if(abs(t-hit)<=agreement && dot(ng,geometricNormal)>.9)
+            {hit=min(hit,t);normal+=shading*weight;color+=c*weight;total+=weight;}
+        }
+        if(hit<1e20)break;
+        if(abs(correction-seed)<1e-7)break;
+        seed=correction;
+    }
+    if(hit==1e20)return false;
+    color/=max(total,1e-6);normal=dot(normal,normal)>1e-8?normalize(normal):geometricNormal;return true;
+}
+bool SearchFootprintView(float3 origin,float3 ray,uint view,float low,float high,
+    out float hit,out float2 uv,out float3 normal,out float4 color)
+{
+    hit=1e20;uv=0;normal=0;color=0;
+    float previous=low,pf;bool pv=FootprintField(origin+ray*low,view,pf);
+    const float tolerance=.5/max(float(MaterialSrg::m_tileSize),1.0);
+    for(uint step=1;step<=8;++step)
+    {
+        const float distance=lerp(low,high,float(step)/8);float f;
+        const bool valid=FootprintField(origin+ray*distance,view,f);
+        float seed=1e20;
+        if(valid&&abs(f)<=tolerance)seed=distance;
+        if(pv&&abs(pf)<=tolerance)seed=min(seed,previous);
+        if(valid&&pv&&f*pf<0)seed=lerp(previous,distance,clamp(pf/(pf-f),0.0,1.0));
+        if(seed<1e20 && FootprintExact(origin,ray,view,low,high,seed,hit,uv,normal,color))return true;
+        previous=distance;pf=f;pv=valid;
+    }
+    return false;
+}
+SurfaceSample ResolveFootprintViews(VertexOutput input)
+{
+    SurfaceSample surface=(SurfaceSample)0;
+    const float3 origin=input.orthographic?input.localPosition:input.localRayReference;
+    const float3 ray=input.orthographic?input.localRayReference:input.localPosition-origin;
+    const float3 safe=select(abs(ray)<1e-7,select(ray<0,-1e-7,1e-7),ray);
+    const float3 bounds=MaterialSrg::m_boxHalfExtents+.001;
+    const float3 a=(-bounds-origin)/safe,b=(bounds-origin)/safe;
+    const float3 nearT=min(a,b),farT=max(a,b);
+    const float start=max(max(max(nearT.x,nearT.y),nearT.z),input.orthographic?-1e20:0.0);
+    const float end=min(min(farT.x,farT.y),farT.z);if(start>end)return surface;
+    float nearest=1e20;uint selected=14;
+    // Full corner views, facing hemisphere first. Keep the opposite corner
+    // views available as fallback, then try the six faces if no corner hit.
+    float total=0;
+    const float agreement=.5/max(float(MaterialSrg::m_tileSize)*length(ray),1e-6);
+    for(uint phase=0;phase<4;++phase)
+    {
+        if(phase>0&&selected<14)break;
+        const bool corners=phase<2;
+        for(uint view=corners?0u:8u;view<(corners?8u:14u);++view)
+        {
+            const float facing=dot(ray,CornerViewDirection(view));
+            if((phase&1)==0?facing>=0:facing<0)continue;
+            float hit;float2 uv;float3 normal;float4 color;
+            if(!SearchFootprintView(origin,ray,view,start,end,hit,uv,normal,color))continue;
+            const float weight=max(.05,abs(dot(CornerViewDirection(view),normal)));
+            if(hit<nearest-agreement)
+            {
+                nearest=hit;selected=view;surface.color=color*weight;surface.atlasUv=uv;
+                surface.volumeNormal=normal*weight;total=weight;
+            }
+            else if(abs(hit-nearest)<=agreement && dot(normal,normalize(surface.volumeNormal))>.9)
+            {
+                nearest=min(nearest,hit);surface.color+=color*weight;surface.volumeNormal+=normal*weight;total+=weight;
+            }
+        }
+    }
+    if(selected==14)return surface;
+    surface.color/=max(total,1e-6);surface.volumeNormal=normalize(surface.volumeNormal);
+    if(MaterialSrg::m_captureColors)surface.color.rgb=selected<8?float3(.12,.72,.9):float3(.95,.3,.65);
+    surface.localHit=origin+ray*nearest;
+    const float3 worldHit=input.orthographic?input.worldPosition+input.worldRayReference*nearest:lerp(input.worldRayReference,input.worldPosition,nearest);
+    const float4 clipHit=mul(ViewSrg::m_viewProjectionMatrix,float4(worldHit,1));
+    clip(clipHit.w-1e-6);surface.depth=clipHit.z/clipHit.w;clip(min(surface.depth,1-surface.depth));return surface;
+}

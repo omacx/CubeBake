@@ -1,0 +1,345 @@
+{
+    "description": "Isolated static mesh capture with base color, opacity, geometric normal, and orthographic linear depth.",
+    "version": 5,
+    "propertyLayout": {
+        "propertyGroups": [
+            {
+                "name": "capture",
+                "properties": [
+                    {"name": "dynamicFoliage","type": "Bool","defaultValue": false,"connection": {"type": "ShaderInput","name": "m_dynamicFoliage"}},
+                    {"name": "specularOcclusionMap","type": "Image","defaultValue": "","connection": {"type": "ShaderInput","name": "m_specularOcclusionMap"}},
+                    {"name": "specularOcclusionStrength","type": "Float","defaultValue": 0.0,"connection": {"type": "ShaderInput","name": "m_specularOcclusionStrength"}},
+                    {"name": "bakeLighting","type": "Bool","defaultValue": false,"connection": {"type": "ShaderInput","name": "m_bakeLighting"}},
+                    {"name": "bakeLeaf","type": "Bool","defaultValue": false,"connection": {"type": "ShaderInput","name": "m_bakeLeaf"}},
+                    {"name": "bakeIblMap","type": "Image","defaultValue": "","connection": {"type": "ShaderInput","name": "m_bakeIblMap"}},
+                    {"name": "bakeHasIbl","type": "Bool","defaultValue": false,"connection": {"type": "ShaderInput","name": "m_bakeHasIbl"}},
+                    {"name": "bakeIblExposure","type": "Float","defaultValue": 0.0,"connection": {"type": "ShaderInput","name": "m_bakeIblExposure"}},
+                    {"name": "bakeWorldX","type": "Vector3","defaultValue": [1,0,0],"connection": {"type": "ShaderInput","name": "m_bakeWorldX"}},
+                    {"name": "bakeWorldY","type": "Vector3","defaultValue": [0,1,0],"connection": {"type": "ShaderInput","name": "m_bakeWorldY"}},
+                    {"name": "bakeWorldZ","type": "Vector3","defaultValue": [0,0,1],"connection": {"type": "ShaderInput","name": "m_bakeWorldZ"}},
+                    {"name": "bakeIblOrientation","type": "Vector4","defaultValue": [0,0,0,1],"connection": {"type": "ShaderInput","name": "m_bakeIblOrientation"}},
+                    {"name": "bakeSunWorld","type": "Vector3","defaultValue": [0,0,1],"connection": {"type": "ShaderInput","name": "m_bakeSunWorld"}},
+                    {
+                        "name": "leafNormalMap",
+                        "type": "Image",
+                        "defaultValue": "",
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_leafNormalMap"
+                        }
+                    },
+                    {
+                        "name": "useLeafNormal",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_useLeafNormal"
+                        }
+                    },
+                    {
+                        "name": "leafNormalStrength",
+                        "type": "Float",
+                        "defaultValue": 1.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_leafNormalStrength"
+                        }
+                    },
+                    {
+                        "name": "flipLeafX",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_flipLeafX"
+                        }
+                    },
+                    {
+                        "name": "flipLeafY",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_flipLeafY"
+                        }
+                    },
+                    {
+                        "name": "colorLerp",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_colorLerp"
+                        }
+                    },
+                    {
+                        "name": "colorFactor",
+                        "type": "Float",
+                        "defaultValue": 1.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_colorFactor"
+                        }
+                    },
+                    {
+                        "name": "color",
+                        "type": "Color",
+                        "defaultValue": [
+                            1,
+                            1,
+                            1,
+                            1
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_color"
+                        }
+                    },
+                    {
+                        "name": "colorMap",
+                        "type": "Image",
+                        "defaultValue": "",
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_colorMap"
+                        }
+                    },
+                    {
+                        "name": "useMap",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_useMap"
+                        }
+                    },
+                    {
+                        "name": "opacityMap",
+                        "type": "Image",
+                        "defaultValue": "",
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_opacityMap"
+                        }
+                    },
+                    {
+                        "name": "useOpacityMap",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_useOpacityMap"
+                        }
+                    },
+                    {
+                        "name": "useOpacityUv1",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_useOpacityUv1"
+                        }
+                    },
+                    {
+                        "name": "opacityFactor",
+                        "type": "Float",
+                        "defaultValue": 1.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_opacityFactor"
+                        }
+                    },
+                    {
+                        "name": "cutoff",
+                        "type": "Float",
+                        "defaultValue": 0.5,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_cutoff"
+                        }
+                    },
+                    {
+                        "name": "occlusionMap",
+                        "type": "Image",
+                        "defaultValue": "",
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_occlusionMap"
+                        }
+                    },
+                    {
+                        "name": "occlusionStrength",
+                        "type": "Float",
+                        "defaultValue": 0.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_occlusionStrength"
+                        }
+                    },
+                    {
+                        "name": "metallic",
+                        "type": "Float",
+                        "defaultValue": 0.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_metallic"
+                        }
+                    },
+                    {
+                        "name": "roughness",
+                        "type": "Float",
+                        "defaultValue": 0.5,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_roughness"
+                        }
+                    },
+                    {
+                        "name": "metallicMap",
+                        "type": "Image",
+                        "defaultValue": "",
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_metallicMap"
+                        }
+                    },
+                    {
+                        "name": "roughnessMap",
+                        "type": "Image",
+                        "defaultValue": "",
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_roughnessMap"
+                        }
+                    },
+                    {
+                        "name": "useMetallicMap",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_useMetallicMap"
+                        }
+                    },
+                    {
+                        "name": "useRoughnessMap",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_useRoughnessMap"
+                        }
+                    },
+                    {
+                        "name": "roughnessLower",
+                        "type": "Float",
+                        "defaultValue": 0.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_roughnessLower"
+                        }
+                    },
+                    {
+                        "name": "roughnessUpper",
+                        "type": "Float",
+                        "defaultValue": 1.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_roughnessUpper"
+                        }
+                    },
+                    {
+                        "name": "peelEnabled",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_peelEnabled"
+                        }
+                    },
+                    {
+                        "name": "peelDepth",
+                        "type": "Image",
+                        "defaultValue": "",
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_peelDepth"
+                        }
+                    },
+                    {
+                        "name": "peelFace",
+                        "type": "UInt",
+                        "defaultValue": 0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_peelFace"
+                        }
+                    },
+                    {
+                        "name": "peelSize",
+                        "type": "UInt",
+                        "defaultValue": 256,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_peelSize"
+                        }
+                    },
+                    {
+                        "name": "peelBias",
+                        "type": "Float",
+                        "defaultValue": 0.001,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_peelBias"
+                        }
+                    },
+                    {
+                        "name": "regionEnabled",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_regionEnabled"
+                        }
+                    },
+                    {
+                        "name": "regionCenter",
+                        "type": "Vector3",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_regionCenter"
+                        }
+                    },
+                    {
+                        "name": "regionSigns",
+                        "type": "Vector3",
+                        "defaultValue": [
+                            1,
+                            1,
+                            1
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_regionSigns"
+                        }
+                    }
+                ]
+            }
+        ]
+    },
+    "shaders": [
+        {
+            "file": "../../Shaders/BoxImpostor/ImpostorCapture.shader"
+        }
+    ],
+    "uvNameMap": {
+        "UV0": "Tiled",
+        "UV1": "Opacity"
+    }
+}

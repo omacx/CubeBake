@@ -1,0 +1,187 @@
+// Independent capture shader. Linear color and object-space normal/linear depth.
+#include <viewsrg_all.srgi>
+#include <scenesrg_all.srgi>
+#include <Atom/RPI/ShaderResourceGroups/UnusedFallbackDrawSrg.azsli>
+#include <Atom/Features/PBR/DefaultObjectSrg.azsli>
+#include <Atom/Features/InstancedTransforms.azsli>
+#include <Atom/RPI/TangentSpace.azsli>
+#include <Atom/Features/PBR/LightingUtils.azsli>
+// Atom's optional-stream contract requires this matching shader option.
+// Meshes without UV1 must use UV0 rather than an unbound input stream.
+option bool o_opacityUv_isBound = false;
+ShaderResourceGroup MaterialSrg : SRG_PerMaterial
+{
+    bool m_bakeLighting;
+    bool m_dynamicFoliage;
+    Texture2D m_specularOcclusionMap;
+    float m_specularOcclusionStrength;
+    bool m_bakeLeaf;
+    bool m_bakeHasIbl;
+    TextureCube m_bakeIblMap;
+    float m_bakeIblExposure;
+    float3 m_bakeWorldX;
+    float3 m_bakeWorldY;
+    float3 m_bakeWorldZ;
+    float4 m_bakeIblOrientation;
+    float3 m_bakeSunWorld;
+    bool m_regionEnabled;
+    float3 m_regionCenter;
+    float3 m_regionSigns;
+    bool m_peelEnabled;
+    Texture2D m_peelDepth;
+    uint m_peelFace;
+    uint m_peelSize;
+    float m_peelBias;
+    float4 m_color;
+    bool m_colorLerp;
+    float m_colorFactor;
+    Texture2D m_colorMap;
+    Texture2D m_occlusionMap;
+    float m_occlusionStrength;
+    float m_metallic;
+    float m_roughness;
+    Texture2D m_metallicMap;
+    Texture2D m_roughnessMap;
+    bool m_useMetallicMap;
+    bool m_useRoughnessMap;
+    float m_roughnessLower;
+    float m_roughnessUpper;
+    bool m_useMap;
+    Texture2D m_opacityMap;
+    bool m_useOpacityMap;
+    bool m_useOpacityUv1;
+    float m_opacityFactor;
+    float m_cutoff;
+    Texture2D m_leafNormalMap;
+    bool m_useLeafNormal;
+    float m_leafNormalStrength;
+    bool m_flipLeafX;
+    bool m_flipLeafY;
+    Sampler m_sampler { MinFilter=Linear; MagFilter=Linear; MipFilter=Linear; AddressU=Wrap; AddressV=Wrap; };
+}
+struct VSInput { float3 position:POSITION; float3 normal:NORMAL; float2 uv:UV0; float2 m_optional_opacityUv:UV1; };
+struct Varyings { float4 position:SV_Position; float3 normal:TEXCOORD0; float2 uv:TEXCOORD1; float depth:TEXCOORD2; float2 opacityUv:TEXCOORD3; float3 localPosition:TEXCOORD4; };
+Varyings MainVS(VSInput i, uint instanceId:SV_InstanceID)
+{
+    Varyings o;
+    float4 world=mul(GetObjectToWorldMatrix(instanceId),float4(i.position,1));
+    o.position=mul(ViewSrg::m_viewProjectionMatrix,world);
+    o.depth=o.position.z/o.position.w;
+    o.normal=i.normal; o.uv=i.uv;
+    o.localPosition = i.position;
+    o.opacityUv = MaterialSrg::m_useOpacityUv1 && o_opacityUv_isBound ? i.m_optional_opacityUv : i.uv;
+    return o;
+}
+
+struct CaptureOutput { float4 color:SV_Target0; float4 normalDepth:SV_Target1; float4 properties:SV_Target2; float4 surfacePosition:SV_Target3; };
+float3 CaptureShadingNormal(Varyings i)
+{
+    float3 normal = normalize(i.normal);
+    if (MaterialSrg::m_useLeafNormal)
+    {
+        const float2 dx = ddx(i.uv);
+        const float2 dy = ddy(i.uv);
+        const float3 px = ddx(i.localPosition);
+        const float3 py = ddy(i.localPosition);
+        const float determinant = dx.x * dy.y - dx.y * dy.x;
+        float3 tangent = (px * dy.y - py * dx.y) * sign(determinant);
+        tangent -= normal * dot(tangent, normal);
+        if (abs(determinant) > 1e-12 && dot(tangent, tangent) > 1e-16)
+        {
+            tangent = normalize(tangent);
+            const float3 crossBasis = cross(normal, tangent);
+            const float3 bitangent = crossBasis * sign(dot(crossBasis, (py * dx.x - px * dy.x) * sign(determinant)));
+            float2 xy = MaterialSrg::m_leafNormalMap.SampleGrad(MaterialSrg::m_sampler, i.uv, dx, dy).xy;
+#if AZ_TRAIT_ASTC_COMPRESSION
+            xy = xy * 2.0 - 1.0;
+#endif
+            xy *= float2(MaterialSrg::m_flipLeafY ? -1.0 : 1.0, MaterialSrg::m_flipLeafX ? -1.0 : 1.0);
+            normal = GetWorldSpaceNormal(xy, normal, tangent, bitangent, MaterialSrg::m_leafNormalStrength);
+        }
+    }
+    return normal;
+}
+float2 EncodeReflectanceNormal(float3 normal)
+{
+    normal /= max(dot(abs(normal), float3(1, 1, 1)), 1e-6);
+    const float2 folded = (1.0 - abs(normal.yx)) * select(normal.xy < 0, -1.0, 1.0);
+    return (normal.z < 0 ? folded : normal.xy) * 0.5 + 0.5;
+}
+
+#include "OctantRegions.azsli"
+CaptureOutput MainPS(Varyings i)
+{
+    if(MaterialSrg::m_regionEnabled)
+    {
+        const float3 p=i.localPosition-MaterialSrg::m_regionCenter;
+        if(!OctantCoordinateInside(p.x,MaterialSrg::m_regionSigns.x<0) ||
+           !OctantCoordinateInside(p.y,MaterialSrg::m_regionSigns.y<0) ||
+           !OctantCoordinateInside(p.z,MaterialSrg::m_regionSigns.z<0))clip(-1);
+    }
+    if (MaterialSrg::m_peelEnabled)
+    {
+        const int2 origin=int2(MaterialSrg::m_peelFace%3,MaterialSrg::m_peelFace/3)*(MaterialSrg::m_peelSize+4)+2;
+        const float first=MaterialSrg::m_peelDepth.Load(int3(origin+int2(i.position.xy),0)).a;
+        clip((1.0-i.position.z)-first-MaterialSrg::m_peelBias);
+    }
+    const float3 shadingNormal = CaptureShadingNormal(i);
+    const float2 reflectanceNormal = EncodeReflectanceNormal(shadingNormal);
+    float4 c=MaterialSrg::m_color;
+    if (MaterialSrg::m_useMap)
+    {
+        const float4 albedo = MaterialSrg::m_colorMap.Sample(MaterialSrg::m_sampler, i.uv);
+        c.rgb = MaterialSrg::m_colorLerp ? lerp(c.rgb, albedo.rgb, MaterialSrg::m_colorFactor) : c.rgb * albedo.rgb;
+        c.a *= albedo.a;
+    }
+    else if (MaterialSrg::m_colorLerp)
+        c.rgb *= MaterialSrg::m_colorFactor;
+    if (MaterialSrg::m_useOpacityMap)
+        c.a = saturate(MaterialSrg::m_opacityMap.Sample(MaterialSrg::m_sampler, i.opacityUv).r * MaterialSrg::m_opacityFactor);
+    clip(c.a-MaterialSrg::m_cutoff);
+    if (MaterialSrg::m_occlusionStrength > 0.0)
+        c.rgb *= lerp(1.0, MaterialSrg::m_occlusionMap.Sample(MaterialSrg::m_sampler, i.uv).r, MaterialSrg::m_occlusionStrength);
+    CaptureOutput o; o.color=c;
+    // Orthographic reversed-Z is affine: 1-deviceDepth is normalized linear distance.
+    // SV_Position.z is interpolated device depth for both orthographic and
+    // perspective cameras. Interpolating vertex z/w again is incorrect in perspective.
+    o.normalDepth=float4(normalize(i.normal)*0.5+0.5,1-i.position.z);
+    float metallic = MaterialSrg::m_metallic;
+    float roughness = MaterialSrg::m_roughness;
+    if (MaterialSrg::m_useMetallicMap)
+        metallic = MaterialSrg::m_metallicMap.Sample(MaterialSrg::m_sampler, i.uv).r;
+    if (MaterialSrg::m_useRoughnessMap)
+        roughness = lerp(MaterialSrg::m_roughnessLower, MaterialSrg::m_roughnessUpper,
+            MaterialSrg::m_roughnessMap.Sample(MaterialSrg::m_sampler, i.uv).r);
+    o.properties = float4(metallic, roughness, reflectanceNormal);
+    if(MaterialSrg::m_dynamicFoliage)
+    {
+        float specularAo=1;
+        if(MaterialSrg::m_specularOcclusionStrength>0)
+            specularAo=lerp(1,MaterialSrg::m_specularOcclusionMap.Sample(MaterialSrg::m_sampler,i.uv).r,MaterialSrg::m_specularOcclusionStrength);
+        float packed=(round(saturate(specularAo)*127)+(MaterialSrg::m_bakeLeaf?128:0))/255;
+        o.properties=float4(packed,saturate(roughness),reflectanceNormal);
+    }
+    if(MaterialSrg::m_bakeLighting)
+    {
+        const float3 n=normalize(shadingNormal.x*MaterialSrg::m_bakeWorldX+
+            shadingNormal.y*MaterialSrg::m_bakeWorldY+shadingNormal.z*MaterialSrg::m_bakeWorldZ);
+        float3 ambient=0;
+        if(MaterialSrg::m_bakeHasIbl)
+        {
+            const float3 dir=MultiplyVectorQuaternion(n,MaterialSrg::m_bakeIblOrientation);
+            ambient=MaterialSrg::m_bakeIblMap.SampleLevel(MaterialSrg::m_sampler,GetCubemapCoords(dir),0).rgb;
+            if(MaterialSrg::m_bakeLeaf)
+                ambient=.5*(ambient+MaterialSrg::m_bakeIblMap.SampleLevel(MaterialSrg::m_sampler,GetCubemapCoords(-dir),0).rgb);
+            ambient*=exp2(MaterialSrg::m_bakeIblExposure);
+        }
+        const float facing=dot(n,MaterialSrg::m_bakeSunWorld);
+        const float direct=MaterialSrg::m_bakeLeaf?abs(facing):saturate(facing);
+        // Temporary 8-bit irradiance readback only. CPU combines it with
+        // alpha-tested sun visibility and writes the existing color atlas.
+        o.properties=float4(sqrt(saturate(log2(1+max(ambient,0))/16)),saturate(direct));
+    }
+    // Independent ground truth: interpolated source position, never decoded from depth.
+    // Alpha marks valid fragments after exactly the same opacity/depth tests.
+    o.surfacePosition = float4(i.localPosition,1);
+    return o;
+}

@@ -1,0 +1,145 @@
+// Four ray-hit depths per half. Empty channels are 1; valid depths are [0,.5].
+// All four channels share texture fetches. No source triangles are used here.
+bool SamplePackedMidpoint(float3 samplePoint,uint face,out float4 depths,out float4 quality)
+{
+    depths=0;quality=-1;
+    const uint axis=face/2;
+    const float sign=face%2==0 ? 1.0 : -1.0;
+    const float extent=max(MaterialSrg::m_captureDepthExtents[axis],1e-5);
+    float3 outward=0;outward[axis]=sign;
+    const float3 right=CaptureRight(outward),up=cross(right,-outward);
+    if(abs(dot(samplePoint,right))>1 || abs(dot(samplePoint,up))>1) return false;
+    const float2 dimensions=float2(3,2)*(MaterialSrg::m_tileSize+4);
+    const float2 pixel=BoxFaceAtlasUv(samplePoint,face)*dimensions-.5;
+    const int2 base=int2(floor(pixel));
+    const float2 fraction=frac(pixel);
+    float4 weightSum=0,weighted=0,minimum=1,maximum=0,strongest=-1,selected=1;
+    float4 values[4];
+    for(uint tap=0;tap<4;++tap)
+    {
+        const int2 offset=int2(tap%2,tap/2);
+        const float2 weights=lerp(1-fraction,fraction,float2(offset));
+        const float weight=weights.x*weights.y;
+        const float4 packedValue=MaterialSrg::m_packedDepth.Load(int3(base+offset,0));
+        values[tap]=packedValue;
+        const bool4 valid=select(packedValue>=0,packedValue<=.5005,false);
+        const float4 covered=select(valid,weight,0.0);
+        weightSum+=covered;weighted+=covered*packedValue;
+        minimum=min(minimum,select(select(valid,weight>1e-6,false),packedValue,1.0));
+        maximum=max(maximum,select(select(valid,weight>1e-6,false),packedValue,0.0));
+        selected=select(covered>strongest,packedValue,selected);
+        strongest=max(strongest,covered);
+    }
+    const bool4 edge=(maximum-minimum)*extent>2.0/max(float(MaterialSrg::m_tileSize),1.0);
+    const float4 result=select(edge,selected,weighted/max(weightSum,1e-6));
+    depths=extent*(1-2*result);
+    const float4 dx=lerp(values[1]-values[0],values[3]-values[2],fraction.y);
+    const float4 dy=lerp(values[2]-values[0],values[3]-values[1],fraction.x);
+    const float slopeScale=extent*MaterialSrg::m_tileSize;
+    const float4 facing=rsqrt(1+slopeScale*slopeScale*(dx*dx+dy*dy));
+    quality=select(weightSum>=.5,weightSum*select(select(edge,true,weightSum<.999),.25,facing),-1.0);
+    return any(quality>=0);
+}
+
+SurfaceSample ResolvePackedMidpoint(VertexOutput input,bool deeperOnly,uint axisFilter)
+{
+    SurfaceSample surface=(SurfaceSample)0;
+    const float3 origin=input.orthographic ? input.localPosition : input.localRayReference;
+    const float3 ray=input.orthographic ? input.localRayReference : input.localPosition-origin;
+    const float rayLength=max(length(ray),1e-6);
+    const float3 safeRay=select(abs(ray)<1e-7,select(ray<0,-1e-7,1e-7),ray);
+    const float3 bounds=MaterialSrg::m_boxHalfExtents+.001;
+    const float3 a=(-bounds-origin)/safeRay,b=(bounds-origin)/safeRay;
+    const float3 lower=min(a,b),upper=max(a,b);
+    const float boxStart=max(max(max(lower.x,lower.y),lower.z),input.orthographic ? -1e20 : 0);
+    const float boxEnd=min(min(upper.x,upper.y),upper.z);
+    if(boxStart>boxEnd) return surface;
+    float distances[6]={1e20,1e20,1e20,1e20,1e20,1e20};
+    float qualities[6]={-1,-1,-1,-1,-1,-1};
+    uint layers[6]={0,0,0,0,0,0};
+    float nearest=1e20;
+    const uint layerEnd=min(clamp(MaterialSrg::m_packedLayerLimit,1u,4u),clamp(MaterialSrg::m_packedDepthChannels,1u,4u));
+    for(uint face=0;face<6;++face)
+    {
+        const uint axis=face/2;
+        if(axis!=axisFilter) continue;
+        if(abs(ray[axis])<1e-6) continue;
+        const float sign=face%2==0 ? 1.0 : -1.0;
+        const float midpoint=-origin[axis]/ray[axis];
+        // Each face contributes only its near half; together opposite faces
+        // cover the complete axis without storing the same half twice.
+        const float start=sign*ray[axis]>0 ? max(boxStart,midpoint) : boxStart;
+        const float end=sign*ray[axis]>0 ? boxEnd : min(boxEnd,midpoint);
+        if(start>end) continue;
+        float3 outward=0;outward[axis]=sign;
+        const float3 right=CaptureRight(outward),up=cross(right,-outward);
+        const float3 travel=ray*(end-start);
+        const float span=max(abs(dot(travel,right)),abs(dot(travel,up)));
+        const uint steps=uint(clamp(ceil(span*.5*MaterialSrg::m_tileSize*clamp(MaterialSrg::m_depthSearchDensity,.5,4.0)),64.0,2048.0));
+        float previous=start;
+        float4 previousDepth,previousQuality;
+        SamplePackedMidpoint(origin+ray*start,face,previousDepth,previousQuality);
+        const float3 initialPoint=origin+ray*start;
+        float4 previousField=sign*initialPoint[axis]-previousDepth;
+        for(uint step=0;step<=steps;++step)
+        {
+            const float distance=lerp(start,end,float(step)/steps);
+            const float3 samplePoint=origin+ray*distance;
+            float4 captured,quality;
+            SamplePackedMidpoint(samplePoint,face,captured,quality);
+            const float4 field=sign*samplePoint[axis]-captured;
+            for(uint layer=deeperOnly ? 1u : 0u;layer<layerEnd;++layer)
+            {
+                if(quality[layer]<0 || !((previousQuality[layer]>=0 && field[layer]*previousField[layer]<=0) || abs(field[layer])<1e-6)) continue;
+                float low=previous,high=distance,lowField=previousField[layer];bool valid=true;
+                for(uint refine=0;refine<9;++refine)
+                {
+                    const float middle=(low+high)*.5;
+                    float4 d,q;const float3 p=origin+ray*middle;
+                    SamplePackedMidpoint(p,face,d,q);
+                    if(q[layer]<0) { valid=false;break; }
+                    const float f=sign*p[axis]-d[layer];
+                    if((f>=0)==(lowField>=0)) { low=middle;lowField=f; } else high=middle;
+                }
+                if(!valid) continue;
+                const float hit=(low+high)*.5;
+                float4 d,q;const float3 p=origin+ray*hit;
+                SamplePackedMidpoint(p,face,d,q);
+                if(q[layer]<0 || abs(sign*p[axis]-d[layer])>.0015 || hit>=distances[face]) continue;
+                distances[face]=hit;qualities[face]=q[layer]*abs(ray[axis])/rayLength;layers[face]=layer;
+                nearest=min(nearest,hit);
+            }
+            // All four layers were checked in this interval. Later crossings
+            // cannot be the nearest surface for this face.
+            if(distances[face]<1e20) break;
+            previous=distance;previousField=field;previousQuality=quality;
+        }
+    }
+    if(nearest==1e20) return surface;
+    uint winner=0;
+    for(uint face=1;face<6;++face)
+        if(distances[face]<distances[winner]) winner=face;
+    const float hit=distances[winner];
+    surface.atlasUv=BoxFaceAtlasUv(origin+ray*hit,winner);
+    surface.color=MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler,surface.atlasUv,0);
+    // Deeper surfaces intentionally reuse this directional color capture.
+    // Prefer a neighboring covered color at rasterized edges; depth owns coverage.
+    if(surface.color.a<.5)
+    {
+        const float2 dimensions=float2(3,2)*(MaterialSrg::m_tileSize+4);
+        for(uint tap=0;tap<4;++tap)
+        {
+            const float2 offset=tap<2 ? float2(tap==0 ? -1 : 1,0) : float2(0,tap==2 ? -1 : 1);
+            const float2 uv=surface.atlasUv+offset/dimensions;
+            const float4 c=MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler,uv,0);
+            if(c.a>=.5) { surface.color=c;surface.atlasUv=uv;break; }
+        }
+    }
+    surface.color.a=1;
+    surface.repaired=layers[winner]>0;
+    const float3 worldHit=input.orthographic ? input.worldPosition+input.worldRayReference*hit : lerp(input.worldRayReference,input.worldPosition,hit);
+    const float4 clipHit=mul(ViewSrg::m_viewProjectionMatrix,float4(worldHit,1));
+    surface.depth=clipHit.z/clipHit.w;
+    clip(clipHit.w-1e-6);clip(min(surface.depth,1-surface.depth));
+    return surface;
+}

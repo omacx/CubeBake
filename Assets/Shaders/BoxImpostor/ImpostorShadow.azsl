@@ -1,0 +1,41 @@
+// Native shadow-map entry points. Reuse the shared surface texture; no
+// albedo, normals, reflections or lighting sampling in the fragment stage.
+#define IMPOSTOR_NATIVE_SHADOW_DEPTH 1
+#include "Impostor.azsl"
+#include "ShadowRayRange.azsli"
+#include "ShadowCoverage.azsli"
+
+VertexOutput ShadowVS(float3 position:POSITION,float2 uv:UV0,uint instanceId:SV_InstanceID)
+{
+    return MainVS(position,uv,instanceId);
+}
+
+float ShadowPS(VertexOutput input):SV_DepthGreaterEqual
+{
+    clip(MaterialSrg::m_method==1&&MaterialSrg::m_cornerLayout==11?1:-1);
+    clip(KeepShadowCoverage(uint2(input.position.xy)>>1u,MaterialSrg::m_sceneShadowCoverage)?1:-1);
+    uint width,height;MaterialSrg::m_captureOwnership.GetDimensions(width,height);
+    const float3 localOrigin=input.orthographic?input.localPosition:input.localRayReference;
+    const float3 localRay=input.orthographic?input.localRayReference:input.localPosition-localOrigin;
+    const float3 worldOrigin=input.orthographic?input.worldPosition:input.worldRayReference;
+    const float3 worldRay=input.orthographic?input.worldRayReference:input.worldPosition-worldOrigin;
+    const float4 clipOrigin=mul(ViewSrg::m_viewProjectionMatrix,float4(worldOrigin,1));
+    const float4 clipRay=mul(ViewSrg::m_viewProjectionMatrix,float4(worldRay,0));
+    // Intersect with 0 <= clipZ <= clipW. The directional-light projection
+    // is ordinary (not reversed-Z), but sorting the two intersections also
+    // handles either depth convention. Bound the ray before tracing.
+    float minimum,maximum;
+    clip(ShadowRayRange(clipOrigin,clipRay,input.orthographic!=0,minimum,maximum)?1:-1);
+    const bool foliage=ConnectedRecord(0,width).y>=4;
+    ConnectedTraceHit hit;
+    [branch] if(foliage&&MaterialSrg::m_fastShadowReconstruction)
+        hit=TraceConnectedSurfaceMode(localOrigin,localRay,minimum,maximum,width,height,true,false,true);
+    else
+        hit=TraceConnectedSurfaceImpl(localOrigin,localRay,minimum,maximum,width,height,foliage,false);
+    clip(hit.valid?1:-1);
+    const float4 clipHit=clipOrigin+clipRay*hit.distance;
+    clip(clipHit.w-1e-6);
+    const float depth=clipHit.z/clipHit.w;
+    clip(min(depth,1-depth));
+    return depth;
+}

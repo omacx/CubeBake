@@ -1,0 +1,8 @@
+// A diagnostic scale, not measured GPU time. Logarithmic mapping keeps
+// inexpensive and expensive misses distinguishable on a single heat map.
+float3 ConnectedRayWorkColor(bool visible,uint visits)
+{
+    const float work=saturate(log2(max(1.0,float(visits)))/8.0);
+    return visible?lerp(float3(.03,.6,.10),float3(1,.85,.02),work):
+        lerp(float3(.12,.015,.025),float3(1,.025,.035),work);
+}

@@ -1,0 +1,11 @@
+build/
+Cache/
+user/
+.vs/
+*.log
+*.user
+*.dll
+*.exe
+*.pdb
+*.lib
+*.obj

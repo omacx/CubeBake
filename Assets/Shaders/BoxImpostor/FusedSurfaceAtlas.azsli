@@ -1,0 +1,111 @@
+// Bake-only hash grid -> shared oriented patches and a stackless BVH in a 2D
+// texture. No runtime voxel volume, capture-sheet search, or generated mesh.
+float4 FusedRecord(uint address,uint width)
+{
+    return MaterialSrg::m_captureOwnership.Load(int3(int2(address%width,address/width),0));
+}
+bool FusedBoxHit(float3 origin,float3 ray,float3 lo,float3 hi,float low,float high)
+{
+    for(uint axis=0;axis<3;++axis)
+    {
+        if(abs(ray[axis])<1e-10)
+        {if(origin[axis]<lo[axis]||origin[axis]>hi[axis])return false;}
+        else
+        {
+            const float a=(lo[axis]-origin[axis])/ray[axis],b=(hi[axis]-origin[axis])/ray[axis];
+            low=max(low,min(a,b));high=min(high,max(a,b));if(low>high)return false;
+        }
+    }
+    return true;
+}
+bool FusedSourceSupported(float3 p,float3 normal,uint view)
+{
+    const float3 outward=CornerViewDirection(view),right=CornerViewRight(outward),up=cross(outward,right);
+    const float size=float(MaterialSrg::m_tileSize);
+    const float2 pixel=float2(dot(p,right),-dot(p,up))*.5*size+.5*size-.5;
+    const int2 nearest=int2(floor(pixel+.5));
+    if(any(nearest<0)||any(nearest>=int(size)))return false;
+    const int2 at=int2(view%7,view/7)*(MaterialSrg::m_tileSize+4)+2+nearest;
+    if(MaterialSrg::m_color.Load(int3(at,0)).a<MaterialSrg::m_cutoff)return false;
+    const float height=1-2*MaterialSrg::m_normalDepth.Load(int3(at,0)).a;
+    const float denominator=dot(normal,outward);if(abs(denominator)<.19)return false;
+    const float2 offset=pixel-float2(nearest);
+    const float predicted=height-(dot(normal,right)*offset.x-dot(normal,up)*offset.y)*2/size/denominator;
+    return abs(predicted-dot(p,outward))<=.75/size+.001;
+}
+SurfaceSample ResolveFusedSurfaceAtlas(VertexOutput input)
+{
+    SurfaceSample surface=(SurfaceSample)0;
+    uint width,height;MaterialSrg::m_captureOwnership.GetDimensions(width,height);
+    const float4 header=FusedRecord(0,width);
+    if(header.x!=123||header.y!=1)return surface;
+    const uint count=uint(header.z+.5)+1024u*uint(header.w+.5);
+    if(count==0||1+count*6>width*height)return surface;
+    const float3 origin=input.orthographic?input.localPosition:input.localRayReference;
+    const float3 ray=input.orthographic?input.localRayReference:input.localPosition-origin;
+    const float low=input.orthographic?-1e20:0.0;
+    float nearest=1e20;uint selected=count,cursor=0;
+    const float scale=clamp(MaterialSrg::m_surfaceFootprintScale,1.0,2.0);
+    // Each iteration advances at least one record. There is no coarse search
+    // step or arbitrary work cutoff that can silently skip a thin surface.
+    for(uint visited=0;visited<count&&cursor<count;++visited)
+    {
+        const uint address=1+cursor*6;
+        const float4 a=FusedRecord(address,width),b=FusedRecord(address+1,width);
+        const uint skip=uint(a.w+.5)+1024u*uint(b.w+.5);
+        if(skip<=cursor||skip>count)break;
+        if(!FusedBoxHit(origin,ray,a.xyz,b.xyz,low,nearest)){cursor=skip;continue;}
+        const float4 centerRadius=FusedRecord(address+2,width);
+        if(centerRadius.w<=0){++cursor;continue;}
+        const float4 normalRadius=FusedRecord(address+3,width);
+        const float4 residual=FusedRecord(address+5,width);
+        const float3 center=centerRadius.xyz+residual.xyz/512.0;
+        const float3 normal=normalize(normalRadius.xyz);
+        const float3 right=normalize(cross(residual.w>.5?float3(0,0,1):float3(0,1,0),normal));
+        const float3 up=cross(normal,right);
+        const float denominator=dot(ray,normal);
+        if(abs(denominator)>1e-8)
+        {
+            const float t=dot(center-origin,normal)/denominator;
+            const float3 delta=origin+ray*t-center;
+            if(t>=low&&t<nearest&&abs(dot(delta,right))<=centerRadius.w*scale&&abs(dot(delta,up))<=normalRadius.w*scale)
+            {
+                const uint view=uint(FusedRecord(address+4,width).z+.5);
+                if(FusedSourceSupported(origin+ray*t,normal,view)){nearest=t;selected=cursor;}
+            }
+        }
+        cursor=skip;
+    }
+    if(selected==count)return surface;
+    const uint address=1+selected*6;
+    const float4 centerRadius=FusedRecord(address+2,width),normalRadius=FusedRecord(address+3,width);
+    const float3 center=centerRadius.xyz+FusedRecord(address+5,width).xyz/512.0;
+    const float4 appearance=FusedRecord(address+4,width);
+    const uint view=uint(appearance.z+.5);
+    const float3 p=origin+ray*nearest,delta=p-center;
+    const float3 outward=CornerViewDirection(view),right=CornerViewRight(outward),up=cross(outward,right);
+    const float2 dimensions=float2(7,2)*(MaterialSrg::m_tileSize+4);
+    const float2 sourceUv=(float2(view%7,view/7)*(MaterialSrg::m_tileSize+4)+appearance.xy+2.5)/dimensions;
+    float2 uv=sourceUv+float2(dot(delta,right),-dot(delta,up))*.5*MaterialSrg::m_tileSize/dimensions;
+    float4 color=MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler,uv,0);
+    float4 nd=MaterialSrg::m_normalDepth.SampleLevel(MaterialSrg::m_sampler,uv,0);
+    if(color.a<.999)
+    {
+        // Only avoid alpha-edge filtering here. Geometry support was already
+        // checked before selecting the nearest hit; never paint an unsupported
+        // patch with its unrelated center color.
+        const float2 tile=float2(view%7,view/7)*(MaterialSrg::m_tileSize+4)+2;
+        const float2 local=clamp(floor(uv*dimensions-tile),0.0,float(MaterialSrg::m_tileSize-1));
+        uv=(tile+local+.5)/dimensions;color=MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler,uv,0);
+        nd=MaterialSrg::m_normalDepth.SampleLevel(MaterialSrg::m_sampler,uv,0);
+    }
+    if(color.a<MaterialSrg::m_cutoff)return surface;
+    surface.color=color;surface.atlasUv=uv;surface.localHit=p;
+    const float3 shading=nd.xyz*2-1;
+    surface.volumeNormal=dot(shading,shading)>1e-8?normalize(shading):normalize(normalRadius.xyz);
+    if(MaterialSrg::m_captureColors)surface.color.rgb=view<8?float3(.12,.72,.9):float3(.95,.3,.65);
+    const float3 worldHit=input.orthographic?input.worldPosition+input.worldRayReference*nearest:lerp(input.worldRayReference,input.worldPosition,nearest);
+    const float4 clipHit=mul(ViewSrg::m_viewProjectionMatrix,float4(worldHit,1));
+    clip(clipHit.w-1e-6);surface.depth=clipHit.z/clipHit.w;clip(min(surface.depth,1-surface.depth));
+    return surface;
+}

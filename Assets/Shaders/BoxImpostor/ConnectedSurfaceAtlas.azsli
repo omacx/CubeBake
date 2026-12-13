@@ -1,0 +1,139 @@
+#define CONNECTED_ATLAS MaterialSrg::m_captureOwnership
+#define CONNECTED_VOLUME_TRANSFER_ENABLED MaterialSrg::m_foliageVolumeLighting
+#include "ConnectedSurfaceTrace.azsli"
+#undef CONNECTED_ATLAS
+#undef CONNECTED_VOLUME_TRANSFER_ENABLED
+#include "FarBillboardLookup.azsli"
+
+SurfaceSample ResolveFarBillboard(VertexOutput input)
+{
+    SurfaceSample surface=(SurfaceSample)0;
+    surface.depth=input.position.z;
+    const float3 outward=input.orthographic?-input.localRayReference:input.localRayReference;
+    const uint view=FarBillboardView(outward);
+    const float2 cardUv=(input.atlasUv-input.tileOrigin)/max(input.tileSize,float2(1e-6,1e-6));
+    uint width,height;MaterialSrg::m_captureOwnership.GetDimensions(width,height);
+    float2 uv;
+    if(!FarBillboardUv(view,cardUv,MaterialSrg::m_tileSize,width,uv))return surface;
+    surface.atlasUv=uv;
+    surface.color=MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler,uv,0);
+    surface.volumeNormal=CornerViewDirection(view);
+    surface.localHit=input.localPosition;
+    surface.volumeProperties=float2(0,.7);
+    surface.foliageLighting=MaterialSrg::m_surfaceCutout;
+    surface.foliageLeaf=MaterialSrg::m_surfaceCutout;
+    return surface;
+}
+
+SurfaceSample ResolveConnectedSurfaceAtlas(VertexOutput input)
+{
+    SurfaceSample surface=(SurfaceSample)0;
+    uint width,height;MaterialSrg::m_captureOwnership.GetDimensions(width,height);
+    const float3 origin=input.orthographic?input.localPosition:input.localRayReference;
+    const float3 ray=input.orthographic?input.localRayReference:input.localPosition-origin;
+    ConnectedTraceHit hit;
+#ifdef IMPOSTOR_SHARED_SCENE_DEPTH
+    // Only selected when the standard forward pass has a synchronized,
+    // single-sample linear depth snapshot from the opaque depth prepass.
+    // Screen-space depth does not belong to the current write attachment.
+    bool bounded=false;
+    if(!input.orthographic)
+    {
+        uint dw,dh;PassSrg::m_linearDepthTexture.GetDimensions(dw,dh);
+        const int2 pixel=int2(input.position.xy);
+        if(all(pixel>=0)&&pixel.x<int(dw)&&pixel.y<int(dh))
+        {
+            const float sceneDepth=PassSrg::m_linearDepthTexture.Load(int3(pixel,0));
+            const float rate=dot(input.worldPosition-input.worldRayReference,input.worldViewForward);
+            if(sceneDepth>0&&sceneDepth<1e20&&rate>1e-6)
+            {
+                const float margin=max(.01,sceneDepth*.001);
+                const float limit=(sceneDepth+margin)/rate;
+                // Use the prepass depth only as a conservative upper bound.
+                // Keep the real nearest-hit search and output its real depth.
+                hit=TraceConnectedSurfaceBounded(origin,ray,0,limit,width,height);
+                bounded=true;
+            }
+        }
+    }
+    if(!bounded)
+#endif
+        hit=TraceConnectedSurface(origin,ray,input.orthographic?-1e20:0,width,height);
+    if(!hit.valid)return surface;
+    const float4 header=ConnectedRecord(0,width),counts=ConnectedRecord(1,width);
+    const uint faceBase=2+3*ConnectedAddress(header.z,header.w)+3*ConnectedAddress(counts.x,counts.y);
+    const float4 appearance=ConnectedRecord(faceBase+hit.face*3+2,width);
+    const uint view=uint(appearance.z+.5);if(view>=14)return surface;
+    float2 dimensions=float2(7,2)*(MaterialSrg::m_tileSize+4);
+    float2 tile=float2(view%7,view/7)*(MaterialSrg::m_tileSize+4)+2;
+
+    const float3 p=origin+ray*hit.distance,outward=CornerViewDirection(view),right=CornerViewRight(outward),up=cross(outward,right);
+    const float2 local=(float2(dot(p,right),-dot(p,up))*.5+.5)*MaterialSrg::m_tileSize;
+    bool outsideCrop=false;
+    if(header.y==3||header.y==5)
+    {
+        const uint rectBase=faceBase+3*ConnectedAddress(counts.z,counts.w);
+        dimensions=ConnectedRecord(rectBase,width).xy;
+        const float4 rect=ConnectedRecord(rectBase+1+2*view,width);
+        const float2 dst=ConnectedRecord(rectBase+2+2*view,width).xy;
+        tile=dst-rect.xy+2;
+        const float2 inRect=local+2-rect.xy;
+        outsideCrop=any(inRect<.5)||any(inRect>rect.zw-.5);
+    }
+    const float2 fallbackUv=(tile+appearance.xy+.5)/dimensions;
+    float2 uv=(tile+local)/dimensions;
+    float4 color,nd;
+    if(MaterialSrg::m_cornerLayout==11)
+    {
+        const bool fallback=outsideCrop||(header.y<4&&appearance.w>.5)||any(local<0)||any(local>=MaterialSrg::m_tileSize);
+        if(fallback)uv=fallbackUv;
+        color=MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler,uv,0);
+        if(!fallback&&color.a<.01)
+        {uv=fallbackUv;color=MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler,uv,0);}
+        nd=float4(hit.normal*.5+.5,0);
+    }
+    else if((header.y<4&&appearance.w>.5)||any(local<0)||any(local>=MaterialSrg::m_tileSize))
+    {uv=fallbackUv;color=MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler,uv,0);nd=MaterialSrg::m_normalDepth.SampleLevel(MaterialSrg::m_sampler,uv,0);}
+    else
+    {
+        color=MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler,uv,0);
+        nd=MaterialSrg::m_normalDepth.SampleLevel(MaterialSrg::m_sampler,uv,0);
+        if(color.a<.999||abs((1-2*nd.a)-dot(p,outward))>1.5/MaterialSrg::m_tileSize)
+        {uv=fallbackUv;color=MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler,uv,0);nd=MaterialSrg::m_normalDepth.SampleLevel(MaterialSrg::m_sampler,uv,0);}
+    }
+    // Geometry is authoritative for this opaque-solid layout. Missing image
+    // coverage borrows color; it must never punch a hole in the connected shell.
+    surface.color=float4(color.rgb,1);surface.atlasUv=uv;surface.localHit=p;
+    if(header.y>=4)
+    {
+        const uint flags=uint(appearance.w+.5);
+        surface.foliageLighting=(flags&1024u)!=0;
+        surface.foliageLeaf=(flags&512u)!=0;
+        surface.foliageVisibility=hit.visibility;
+        const uint packed=uint(hit.lighting+.5);
+        surface.volumeProperties=float2(float(packed>>5)/31,float(packed&31u)/31);
+    }
+    const float3 shading=nd.xyz*2-1;
+    surface.volumeNormal=dot(shading,shading)>1e-8&&dot(normalize(shading),hit.normal)>.25?normalize(shading):hit.normal;
+    if(MaterialSrg::m_captureColors)surface.color.rgb=(header.y<4&&appearance.w>.5)?float3(1,.65,.1):view<8?float3(.12,.72,.9):float3(.95,.3,.65);
+    const float3 worldHit=input.orthographic?input.worldPosition+input.worldRayReference*hit.distance:lerp(input.worldRayReference,input.worldPosition,hit.distance);
+    const float4 clipHit=mul(ViewSrg::m_viewProjectionMatrix,float4(worldHit,1));
+    clip(clipHit.w-1e-6);surface.depth=clipHit.z/clipHit.w;clip(min(surface.depth,1-surface.depth));
+    return surface;
+}
+
+// The prepass only needs accepted geometry and depth. It never evaluates
+// capture color, shading normals, packed color addresses, or lighting.
+bool ResolveConnectedDepth(VertexOutput input,out float depth)
+{
+    depth=0;
+    uint width,height;MaterialSrg::m_captureOwnership.GetDimensions(width,height);
+    const float3 origin=input.orthographic?input.localPosition:input.localRayReference;
+    const float3 ray=input.orthographic?input.localRayReference:input.localPosition-origin;
+    const ConnectedTraceHit hit=TraceConnectedDepth(origin,ray,input.orthographic?-1e20:0,width,height);
+    if(!hit.valid)return false;
+    const float3 worldHit=input.orthographic?input.worldPosition+input.worldRayReference*hit.distance:lerp(input.worldRayReference,input.worldPosition,hit.distance);
+    const float4 clipHit=mul(ViewSrg::m_viewProjectionMatrix,float4(worldHit,1));
+    if(clipHit.w<1e-6)return false;
+    depth=clipHit.z/clipHit.w;return depth>=0&&depth<=1;
+}

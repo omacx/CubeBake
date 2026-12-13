@@ -1,0 +1,6 @@
+// A mask never removes a surface on its own: the replacement must exist
+// on this camera ray, at the same depth, with a compatible orientation.
+bool CaptureOwnerCanReplace(bool ownerHit,float separation,float agreement,float normalAgreement)
+{
+    return ownerHit && separation<=agreement && normalAgreement>.98;
+}

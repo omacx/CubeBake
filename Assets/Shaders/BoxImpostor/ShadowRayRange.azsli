@@ -1,0 +1,12 @@
+// Solve homogeneous clip-space depth bounds for the world ray parameter.
+bool ShadowRayRange(float4 clipOrigin,float4 clipRay,bool orthographic,out float minimum,out float maximum)
+{
+    minimum=0;maximum=-1;
+    const float denominator1=clipRay.z,denominator2=clipRay.z-clipRay.w;
+    if(min(abs(denominator1),abs(denominator2))<1e-12)return false;
+    const float a=-clipOrigin.z/denominator1;
+    const float b=(clipOrigin.w-clipOrigin.z)/denominator2;
+    minimum=orthographic?min(a,b):max(0,min(a,b));
+    maximum=max(a,b);
+    return maximum>=minimum;
+}

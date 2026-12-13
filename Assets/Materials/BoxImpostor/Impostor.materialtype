@@ -1,0 +1,1483 @@
+{
+    "description": "View-dependent static mesh impostor atlas with alpha cutout.",
+    "version": 23,
+    "propertyLayout": {
+        "propertyGroups": [
+            {
+                "name": "impostor",
+                "properties": [
+                    {
+                        "name": "farBillboard",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_farBillboard"
+                        }
+                    },
+                    {
+                        "name": "castSceneShadows",
+                        "type": "Bool",
+                        "defaultValue": false
+                    },
+                    {
+                        "name": "fastShadowReconstruction",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_fastShadowReconstruction"
+                        }
+                    },
+                    {
+                        "name": "showRayWork",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_showRayWork"
+                        }
+                    },
+                    {
+                        "name": "showPanelOutlines",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_showPanelOutlines"
+                        }
+                    },
+                    {
+                        "name": "sceneShadowCoverage",
+                        "type": "Float",
+                        "defaultValue": 1.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_sceneShadowCoverage"
+                        }
+                    },
+                    {
+                        "name": "foliageVolumeLighting",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_foliageVolumeLighting"
+                        }
+                    },
+                    {
+                        "name": "foliageVolumeStrength",
+                        "type": "Float",
+                        "defaultValue": 0.65,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_foliageVolumeStrength"
+                        }
+                    },
+                    {
+                        "name": "foliageSunStrength",
+                        "type": "Float",
+                        "defaultValue": 1.5,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_foliageSunStrength"
+                        }
+                    },
+                    {
+                        "name": "foliageLightingDebug",
+                        "type": "UInt",
+                        "defaultValue": 0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_foliageLightingDebug"
+                        }
+                    },
+                    {
+                        "name": "dynamicFoliageLighting",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_dynamicFoliageLighting"
+                        }
+                    },
+                    {
+                        "name": "foliageTransmission",
+                        "type": "Float",
+                        "defaultValue": 0.35,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_foliageTransmission"
+                        }
+                    },
+                    {
+                        "name": "foliageSkyFill",
+                        "type": "Float",
+                        "defaultValue": 0.5,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_foliageSkyFill"
+                        }
+                    },
+                    {
+                        "name": "bakedLightingScale",
+                        "type": "Float",
+                        "defaultValue": 1.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_bakedLightingScale"
+                        }
+                    },
+                    {
+                        "name": "volumeHasNormals",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_volumeHasNormals"
+                        }
+                    },
+                    {
+                        "name": "volumeStreamsChunks",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_volumeStreamsChunks"
+                        }
+                    },
+                    {
+                        "name": "volumeChunkRows",
+                        "type": "UInt",
+                        "defaultValue": 1,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_volumeChunkRows"
+                        }
+                    },
+                    {
+                        "name": "volumeCameraHalves",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_volumeCameraHalves"
+                        }
+                    },
+                    {
+                        "name": "fineBlend",
+                        "type": "Float",
+                        "defaultValue": 0.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_fineBlend"
+                        }
+                    },
+                    {
+                        "name": "fineSide",
+                        "type": "Int",
+                        "defaultValue": -1,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_fineSide"
+                        }
+                    },
+                    {
+                        "name": "volumeBrickGrid",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_volumeBrickGrid"
+                        }
+                    },
+                    {
+                        "name": "volumeBrickSize",
+                        "type": "UInt",
+                        "defaultValue": 3,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_volumeBrickSize"
+                        }
+                    },
+                    {
+                        "name": "volumeBrickMask1",
+                        "type": "UInt",
+                        "defaultValue": 0
+                    },
+                    {
+                        "name": "volumeBrickMask2",
+                        "type": "UInt",
+                        "defaultValue": 0
+                    },
+                    {
+                        "name": "volumeBrickMask3",
+                        "type": "UInt",
+                        "defaultValue": 0
+                    },
+                    {
+                        "name": "volumeBrickMask",
+                        "type": "UInt",
+                        "defaultValue": 0
+                    },
+                    {
+                        "name": "brickId0",
+                        "type": "Int",
+                        "defaultValue": -1,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_brickId0"
+                        }
+                    },
+                    {
+                        "name": "brickBlend0",
+                        "type": "Float",
+                        "defaultValue": 0.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_brickBlend0"
+                        }
+                    },
+                    {
+                        "name": "brickId1",
+                        "type": "Int",
+                        "defaultValue": -1,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_brickId1"
+                        }
+                    },
+                    {
+                        "name": "brickBlend1",
+                        "type": "Float",
+                        "defaultValue": 0.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_brickBlend1"
+                        }
+                    },
+                    {
+                        "name": "brickId2",
+                        "type": "Int",
+                        "defaultValue": -1,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_brickId2"
+                        }
+                    },
+                    {
+                        "name": "brickBlend2",
+                        "type": "Float",
+                        "defaultValue": 0.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_brickBlend2"
+                        }
+                    },
+                    {
+                        "name": "brickId3",
+                        "type": "Int",
+                        "defaultValue": -1,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_brickId3"
+                        }
+                    },
+                    {
+                        "name": "brickBlend3",
+                        "type": "Float",
+                        "defaultValue": 0.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_brickBlend3"
+                        }
+                    },
+                    {
+                        "name": "hasSurfaceCenters",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_hasSurfaceCenters"
+                        }
+                    },
+                    {
+                        "name": "useSurfaceCenters",
+                        "type": "Bool",
+                        "defaultValue": true,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_useSurfaceCenters"
+                        }
+                    },
+                    {
+                        "name": "gaussianBounds",
+                        "type": "Vector3",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_gaussianBounds"
+                        }
+                    },
+                    {
+                        "name": "gaussianNearest",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_gaussianNearest"
+                        }
+                    },
+                    {
+                        "name": "hybridSpecular",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_hybridSpecular"
+                        }
+                    },
+                    {
+                        "name": "gaussianGradientLighting",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_gaussianGradientLighting"
+                        }
+                    },
+                    {
+                        "name": "gaussianSunStrength",
+                        "type": "Float",
+                        "defaultValue": 1.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_gaussianSunStrength"
+                        }
+                    },
+                    {
+                        "name": "gaussianSpecularWidth",
+                        "type": "Float",
+                        "defaultValue": 1.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_gaussianSpecularWidth"
+                        }
+                    },
+                    {
+                        "name": "gaussianSpecular",
+                        "type": "Float",
+                        "defaultValue": 1.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_gaussianSpecular"
+                        }
+                    },
+                    {
+                        "name": "gaussianOpacity",
+                        "type": "Float",
+                        "defaultValue": 1.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_gaussianOpacity"
+                        }
+                    },
+                    {
+                        "name": "volumeUsesPalette",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_volumeUsesPalette"
+                        }
+                    },
+                    {
+                        "name": "volumeResolution",
+                        "type": "UInt",
+                        "defaultValue": 16,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_volumeResolution"
+                        }
+                    },
+                    {
+                        "name": "color",
+                        "type": "Image",
+                        "defaultValue": "",
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_color"
+                        }
+                    },
+                    {
+                        "name": "grid",
+                        "type": "UInt",
+                        "defaultValue": 4,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_grid"
+                        }
+                    },
+                    {
+                        "name": "method",
+                        "type": "UInt",
+                        "defaultValue": 0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_method"
+                        }
+                    },
+                    {
+                        "name": "hemisphere",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_hemisphere"
+                        }
+                    },
+                    {
+                        "name": "tileSize",
+                        "type": "UInt",
+                        "defaultValue": 128,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_tileSize"
+                        }
+                    },
+                    {
+                        "name": "cutoff",
+                        "type": "Float",
+                        "defaultValue": 0.5,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_cutoff"
+                        }
+                    },
+                    {
+                        "name": "normalDepth",
+                        "type": "Image",
+                        "defaultValue": "",
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_normalDepth"
+                        }
+                    },
+                    {
+                        "name": "relight",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_relight"
+                        }
+                    },
+                    {
+                        "name": "boxHalfExtents",
+                        "type": "Vector3",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_boxHalfExtents"
+                        }
+                    },
+                    {
+                        "name": "captureDepthExtents",
+                        "type": "Vector3",
+                        "defaultValue": [
+                            1,
+                            1,
+                            1
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_captureDepthExtents"
+                        }
+                    },
+                    {
+                        "name": "sixViewUseFill",
+                        "type": "Bool",
+                        "defaultValue": true,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_sixViewUseFill"
+                        }
+                    },
+                    {
+                        "name": "sixViewHasFill",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_sixViewHasFill"
+                        }
+                    },
+                    {
+                        "name": "fillColor",
+                        "type": "Image",
+                        "defaultValue": "",
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_fillColor"
+                        }
+                    },
+                    {
+                        "name": "fillNormalDepth",
+                        "type": "Image",
+                        "defaultValue": "",
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_fillNormalDepth"
+                        }
+                    },
+                    {
+                        "name": "bakeRevision",
+                        "type": "UInt",
+                        "defaultValue": 0
+                    },
+                    {
+                        "name": "sixViewSurfaceShell",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_sixViewSurfaceShell"
+                        }
+                    },
+                    {
+                        "name": "sixViewPixelDepth",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_sixViewPixelDepth"
+                        }
+                    },
+                    {
+                        "name": "positiveFaceDepths",
+                        "type": "Vector3",
+                        "defaultValue": [
+                            -2,
+                            -2,
+                            -2
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_positiveFaceDepths"
+                        }
+                    },
+                    {
+                        "name": "negativeFaceDepths",
+                        "type": "Vector3",
+                        "defaultValue": [
+                            -2,
+                            -2,
+                            -2
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_negativeFaceDepths"
+                        }
+                    },
+                    {
+                        "name": "volumeHasPbr",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_volumeHasPbr"
+                        }
+                    },
+                    {
+                        "name": "tightProxy",
+                        "type": "Bool",
+                        "defaultValue": false
+                    },
+                    {
+                        "name": "blendFoliage",
+                        "type": "Bool",
+                        "defaultValue": false
+                    },
+                    {
+                        "name": "surfaceMesh",
+                        "type": "Bool",
+                        "defaultValue": false
+                    },
+                    {
+                        "name": "surfaceCutout",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_surfaceCutout"
+                        }
+                    },
+                    {
+                        "name": "peeledLayer",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_peeledLayer"
+                        }
+                    },
+                    {
+                        "name": "repairRadius",
+                        "type": "UInt",
+                        "defaultValue": 0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_repairRadius"
+                        }
+                    },
+                    {
+                        "name": "repairTolerance",
+                        "type": "Float",
+                        "defaultValue": 1.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_repairTolerance"
+                        }
+                    },
+                    {
+                        "name": "repairDebug",
+                        "type": "UInt",
+                        "defaultValue": 0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_repairDebug"
+                        }
+                    },
+                    {
+                        "name": "repairTileSize",
+                        "type": "UInt",
+                        "defaultValue": 128,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_repairTileSize"
+                        }
+                    },
+                    {
+                        "name": "depthSearchDensity",
+                        "type": "Float",
+                        "defaultValue": 2.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_depthSearchDensity"
+                        }
+                    },
+                    {
+                        "name": "packedDepth",
+                        "type": "Image",
+                        "defaultValue": "",
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_packedDepth"
+                        }
+                    },
+                    {
+                        "name": "hasPackedDepth",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_hasPackedDepth"
+                        }
+                    },
+                    {
+                        "name": "usePackedDepth",
+                        "type": "Bool",
+                        "defaultValue": true,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_usePackedDepth"
+                        }
+                    },
+                    {
+                        "name": "packedLayerLimit",
+                        "type": "UInt",
+                        "defaultValue": 4,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_packedLayerLimit"
+                        }
+                    },
+                    {
+                        "name": "pairScales",
+                        "type": "Vector3",
+                        "defaultValue": [
+                            1,
+                            0.998,
+                            0.996
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_pairScales"
+                        }
+                    },
+                    {
+                        "name": "packedDepthChannels",
+                        "type": "UInt",
+                        "defaultValue": 4,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_packedDepthChannels"
+                        }
+                    },
+                    {
+                        "name": "patchCount",
+                        "type": "UInt",
+                        "defaultValue": 0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_patchCount"
+                        }
+                    },
+                    {
+                        "name": "patchAtlas0",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_patchAtlas0"
+                        }
+                    },
+                    {
+                        "name": "patchCapture0",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_patchCapture0"
+                        }
+                    },
+                    {
+                        "name": "patchRange0",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_patchRange0"
+                        }
+                    },
+                    {
+                        "name": "patchAtlas1",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_patchAtlas1"
+                        }
+                    },
+                    {
+                        "name": "patchCapture1",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_patchCapture1"
+                        }
+                    },
+                    {
+                        "name": "patchRange1",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_patchRange1"
+                        }
+                    },
+                    {
+                        "name": "patchAtlas2",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_patchAtlas2"
+                        }
+                    },
+                    {
+                        "name": "patchCapture2",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_patchCapture2"
+                        }
+                    },
+                    {
+                        "name": "patchRange2",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_patchRange2"
+                        }
+                    },
+                    {
+                        "name": "patchAtlas3",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_patchAtlas3"
+                        }
+                    },
+                    {
+                        "name": "patchCapture3",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_patchCapture3"
+                        }
+                    },
+                    {
+                        "name": "patchRange3",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_patchRange3"
+                        }
+                    },
+                    {
+                        "name": "surfaceFootprintScale",
+                        "type": "Float",
+                        "defaultValue": 1.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_surfaceFootprintScale"
+                        }
+                    },
+                    {
+                        "name": "cornerLayout",
+                        "type": "UInt",
+                        "defaultValue": 0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_cornerLayout"
+                        }
+                    },
+                    {
+                        "name": "stripBoundsReady",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripBoundsReady"
+                        }
+                    },
+                    {
+                        "name": "sharedSurfaceBoundsReady",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_sharedSurfaceBoundsReady"
+                        }
+                    },
+                    {
+                        "name": "sharedSceneDepthReady",
+                        "type": "Bool",
+                        "defaultValue": false
+                    },
+                    {
+                        "name": "sharedSurfaceEarlyDepth",
+                        "type": "Bool",
+                        "defaultValue": true
+                    },
+                    {
+                        "name": "fitProxyStrips",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_fitProxyStrips"
+                        }
+                    },
+                    {
+                        "name": "stripLow0",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripLow0"
+                        }
+                    },
+                    {
+                        "name": "stripHigh0",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripHigh0"
+                        }
+                    },
+                    {
+                        "name": "stripLow1",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripLow1"
+                        }
+                    },
+                    {
+                        "name": "stripHigh1",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripHigh1"
+                        }
+                    },
+                    {
+                        "name": "stripLow2",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripLow2"
+                        }
+                    },
+                    {
+                        "name": "stripHigh2",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripHigh2"
+                        }
+                    },
+                    {
+                        "name": "stripLow3",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripLow3"
+                        }
+                    },
+                    {
+                        "name": "stripHigh3",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripHigh3"
+                        }
+                    },
+                    {
+                        "name": "stripLow4",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripLow4"
+                        }
+                    },
+                    {
+                        "name": "stripHigh4",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripHigh4"
+                        }
+                    },
+                    {
+                        "name": "stripLow5",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripLow5"
+                        }
+                    },
+                    {
+                        "name": "stripHigh5",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripHigh5"
+                        }
+                    },
+                    {
+                        "name": "stripLow6",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripLow6"
+                        }
+                    },
+                    {
+                        "name": "stripHigh6",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripHigh6"
+                        }
+                    },
+                    {
+                        "name": "stripLow7",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripLow7"
+                        }
+                    },
+                    {
+                        "name": "stripHigh7",
+                        "type": "Vector4",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_stripHigh7"
+                        }
+                    },
+                    {
+                        "name": "boxSpecularStrength",
+                        "type": "Float",
+                        "defaultValue": 0.5,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_boxSpecularStrength"
+                        }
+                    },
+                    {
+                        "name": "boxRoughness",
+                        "type": "Float",
+                        "defaultValue": 0.5,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_boxRoughness"
+                        }
+                    },
+                    {
+                        "name": "sunShadow",
+                        "type": "Image",
+                        "defaultValue": "",
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_sunShadow"
+                        }
+                    },
+                    {
+                        "name": "hasSunShadow",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_hasSunShadow"
+                        }
+                    },
+                    {
+                        "name": "useSunShadow",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_useSunShadow"
+                        }
+                    },
+                    {
+                        "name": "sunShadowDirection",
+                        "type": "Vector3",
+                        "defaultValue": [
+                            0,
+                            0,
+                            1
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_sunShadowDirection"
+                        }
+                    },
+                    {
+                        "name": "sunShadowStrength",
+                        "type": "Float",
+                        "defaultValue": 0.75,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_sunShadowStrength"
+                        }
+                    },
+                    {
+                        "name": "sunShadowBias",
+                        "type": "Float",
+                        "defaultValue": 0.75,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_sunShadowBias"
+                        }
+                    },
+                    {
+                        "name": "hasOccupancy",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_hasOccupancy"
+                        }
+                    },
+                    {
+                        "name": "skipEmptySpace",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_skipEmptySpace"
+                        }
+                    },
+                    {
+                        "name": "limitSceneDepth",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_limitSceneDepth"
+                        }
+                    },
+                    {
+                        "name": "packedVolume",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_packedVolume"
+                        }
+                    },
+                    {
+                        "name": "compactLighting",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_compactLighting"
+                        }
+                    },
+                    {
+                        "name": "volumeDataDimensions",
+                        "type": "Vector3",
+                        "defaultValue": [
+                            0,
+                            0,
+                            0
+                        ],
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_volumeDataDimensions"
+                        }
+                    },
+                    {
+                        "name": "volumeBaseBytes",
+                        "type": "UInt",
+                        "defaultValue": 0
+                    },
+                    {
+                        "name": "volumeFineBytes",
+                        "type": "UInt",
+                        "defaultValue": 0
+                    },
+                    {
+                        "name": "volumeDebug",
+                        "type": "UInt",
+                        "defaultValue": 0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_volumeDebug"
+                        }
+                    },
+                    {
+                        "name": "normalFilteringStrength",
+                        "type": "Float",
+                        "defaultValue": 1.0,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_normalFilteringStrength"
+                        }
+                    },
+                    {
+                        "name": "captureOwnership",
+                        "type": "Image",
+                        "defaultValue": "",
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_captureOwnership"
+                        }
+                    },
+                    {
+                        "name": "hasCaptureOwnership",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_hasCaptureOwnership"
+                        }
+                    },
+                    {
+                        "name": "useCaptureOwnership",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_useCaptureOwnership"
+                        }
+                    },
+                    {
+                        "name": "captureColors",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_captureColors"
+                        }
+                    },
+                    {
+                        "name": "hasPackedCaptures",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_hasPackedCaptures"
+                        }
+                    },
+                    {
+                        "name": "captureTextureBytes",
+                        "type": "UInt",
+                        "defaultValue": 0
+                    },
+                    {
+                        "name": "hasSourceSurfaceCoverage",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_hasSourceSurfaceCoverage"
+                        }
+                    },
+                    {
+                        "name": "sharedCornerDepth",
+                        "type": "Bool",
+                        "defaultValue": false,
+                        "connection": {
+                            "type": "ShaderInput",
+                            "name": "m_sharedCornerDepth"
+                        }
+                    }
+                ]
+            }
+        ]
+    },
+    "shaders": [
+        {
+            "file": "../../Shaders/BoxImpostor/ImpostorShadow.shader",
+            "tag": "SharedSurfaceShadow"
+        },
+        {
+            "file": "../../Shaders/BoxImpostor/ImpostorSharedSceneForward.shader",
+            "tag": "SharedSceneForward"
+        },
+        {
+            "file": "../../Shaders/BoxImpostor/ImpostorSharedSurfaceForward.shader",
+            "tag": "SharedSurfaceForward"
+        },
+        {
+            "file": "../../Shaders/BoxImpostor/ImpostorSharedSurfaceDepth.shader",
+            "tag": "SharedSurfaceDepth"
+        },
+        {
+            "file": "../../Shaders/BoxImpostor/ImpostorBox.shader",
+            "tag": "BoxForwardDepth"
+        },
+        {
+            "file": "../../Shaders/BoxImpostor/Impostor.shader",
+            "tag": "CardForward"
+        },
+        {
+            "file": "../../Shaders/BoxImpostor/ImpostorDepth.shader",
+            "tag": "CardDepth"
+        },
+        {
+            "file": "../../Shaders/BoxImpostor/ImpostorBounds.shader",
+            "tag": "BoundsForward"
+        },
+        {
+            "file": "../../Shaders/BoxImpostor/ImpostorBoundsDepth.shader",
+            "tag": "BoundsDepth"
+        },
+        {
+            "file": "../../Shaders/BoxImpostor/ImpostorFoliage.shader",
+            "tag": "Foliage"
+        },
+        {
+            "file": "../../Shaders/BoxImpostor/ImpostorSurface.shader",
+            "tag": "SurfaceForward"
+        },
+        {
+            "file": "../../Shaders/BoxImpostor/ImpostorSurfaceDepth.shader",
+            "tag": "SurfaceDepth"
+        }
+    ],
+    "functors": [
+        {
+            "type": "Lua",
+            "args": {
+                "file": "ImpostorProxy.lua"
+            }
+        }
+    ]
+}

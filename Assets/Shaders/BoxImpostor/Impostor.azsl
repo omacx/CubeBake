@@ -1,0 +1,1261 @@
+#include <scenesrg_all.srgi>
+#include <viewsrg_all.srgi>
+#include <Atom/Features/PBR/DefaultObjectSrg.azsli>
+#include <Atom/Features/InstancedTransforms.azsli>
+#include <Atom/RPI/ShaderResourceGroups/UnusedFallbackDrawSrg.azsli>
+#include <Atom/RPI/Math.azsli>
+#include <Atom/Features/PBR/LightingUtils.azsli>
+#include <Atom/Features/PBR/Microfacet/Brdf.azsli>
+#include "FoliageDirectional.azsli"
+#if defined(IMPOSTOR_BLEND_FOLIAGE) || defined(IMPOSTOR_SHARED_SCENE_DEPTH)
+#include <Atom/Features/Pipeline/Forward/ForwardPassSrg.azsli>
+#endif
+#define OUTPUT_DEPTH 1
+#include <Atom/Features/Pipeline/Forward/ForwardPassOutput.azsli>
+
+ShaderResourceGroup MaterialSrg : SRG_PerMaterial
+{
+    Texture2D m_color;
+    Texture2D m_sunShadow;
+    bool m_hasSunShadow;
+    bool m_useSunShadow;
+    float3 m_sunShadowDirection;
+    float m_sunShadowStrength;
+    float m_sunShadowBias;
+    Texture2D m_normalDepth;
+    Texture2D m_packedDepth;
+    bool m_hasPackedDepth;
+    bool m_usePackedDepth;
+    uint m_packedLayerLimit;
+    uint m_packedDepthChannels;
+    Texture2D m_fillColor;
+    Texture2D m_fillNormalDepth;
+    bool m_sixViewHasFill;
+    bool m_sixViewUseFill;
+    bool m_peeledLayer;
+    uint m_repairTileSize;
+    uint m_repairRadius;
+    float m_repairTolerance;
+    float m_depthSearchDensity;
+    uint m_repairDebug;
+    bool m_surfaceCutout;
+    float3 m_captureDepthExtents;
+    float3 m_pairScales;
+    bool m_hasOccupancy;
+    bool m_skipEmptySpace;
+    bool m_limitSceneDepth;
+    bool m_packedVolume;
+    bool m_compactLighting;
+    uint m_volumeDebug;
+    float m_normalFilteringStrength;
+    float3 m_volumeDataDimensions;
+    bool m_volumeHasNormals;
+    bool m_volumeHasPbr;
+    bool m_volumeUsesPalette;
+    float m_gaussianOpacity;
+    float m_gaussianSpecular;
+    float m_gaussianSpecularWidth;
+    float m_gaussianSunStrength;
+    bool m_gaussianGradientLighting;
+    bool m_hybridSpecular;
+    bool m_gaussianNearest;
+    bool m_hasSurfaceCenters;
+    bool m_useSurfaceCenters;
+    float3 m_gaussianBounds;
+    bool m_volumeStreamsChunks;
+    uint m_volumeChunkRows;
+    bool m_volumeCameraHalves;
+    int m_fineSide;
+    float m_fineBlend;
+    bool m_volumeBrickGrid;
+    uint m_volumeBrickSize;
+    int m_brickId0;
+    float m_brickBlend0;
+    int m_brickId1;
+    float m_brickBlend1;
+    int m_brickId2;
+    float m_brickBlend2;
+    int m_brickId3;
+    float m_brickBlend3;
+    uint m_volumeResolution;
+    bool m_relight;
+    float m_bakedLightingScale;
+    bool m_dynamicFoliageLighting;
+    float m_foliageTransmission;
+    float m_foliageSkyFill;
+    float m_foliageSunStrength;
+    bool m_foliageVolumeLighting;
+    float m_foliageVolumeStrength;
+    float m_sceneShadowCoverage;
+    bool m_fastShadowReconstruction;
+    bool m_showPanelOutlines;
+    bool m_showRayWork;
+    bool m_farBillboard;
+    uint m_foliageLightingDebug;
+    Texture2D m_captureOwnership;
+    bool m_hasCaptureOwnership;
+    bool m_sharedCornerDepth;
+    bool m_hasPackedCaptures;
+    bool m_hasSourceSurfaceCoverage;
+    bool m_useCaptureOwnership;
+    bool m_captureColors;
+    float3 m_boxHalfExtents;
+    float3 m_positiveFaceDepths;
+    bool m_sixViewPixelDepth;
+    bool m_sixViewSurfaceShell;
+    float3 m_negativeFaceDepths;
+    float m_surfaceFootprintScale;
+    bool m_stripBoundsReady;
+    bool m_sharedSurfaceBoundsReady;
+    bool m_fitProxyStrips;
+    float m_boxSpecularStrength;
+    float m_boxRoughness;
+    float4 m_stripLow0;
+    float4 m_stripHigh0;
+    float4 m_stripLow1;
+    float4 m_stripHigh1;
+    float4 m_stripLow2;
+    float4 m_stripHigh2;
+    float4 m_stripLow3;
+    float4 m_stripHigh3;
+    float4 m_stripLow4;
+    float4 m_stripHigh4;
+    float4 m_stripLow5;
+    float4 m_stripHigh5;
+    float4 m_stripLow6;
+    float4 m_stripHigh6;
+    float4 m_stripLow7;
+    float4 m_stripHigh7;
+    uint m_cornerLayout;
+    uint m_patchCount;
+    float4 m_patchAtlas0;
+    float4 m_patchCapture0;
+    float4 m_patchRange0;
+    float4 m_patchAtlas1;
+    float4 m_patchCapture1;
+    float4 m_patchRange1;
+    float4 m_patchAtlas2;
+    float4 m_patchCapture2;
+    float4 m_patchRange2;
+    float4 m_patchAtlas3;
+    float4 m_patchCapture3;
+    float4 m_patchRange3;
+    uint m_grid;
+    uint m_method;
+    bool m_hemisphere;
+    uint m_tileSize;
+    float m_cutoff;
+    Sampler m_sampler { MinFilter = Linear; MagFilter = Linear; MipFilter = Linear; AddressU = Clamp; AddressV = Clamp; AddressW = Clamp; };
+    Sampler m_pointSampler { MinFilter = Point; MagFilter = Point; MipFilter = Point; AddressU = Clamp; AddressV = Clamp; AddressW = Clamp; };
+}
+
+struct VertexOutput
+{
+#if defined(IMPOSTOR_TIGHT_BOUNDS) || defined(IMPOSTOR_SHARED_SURFACE_DEPTH) || defined(IMPOSTOR_NATIVE_SHADOW_DEPTH)
+    noperspective centroid precise float4 position : SV_Position;
+#else
+    precise float4 position : SV_Position;
+#endif
+    float2 atlasUv : TEXCOORD0;
+    nointerpolation float3x3 normalToWorld : TEXCOORD1;
+    float3 capturePosition : TEXCOORD4;
+    nointerpolation float2 captureRay : TEXCOORD5;
+    nointerpolation float2 tileOrigin : TEXCOORD6;
+    nointerpolation float2 tileSize : TEXCOORD7;
+#ifdef IMPOSTOR_TIGHT_BOUNDS
+    centroid float3 localPosition : TEXCOORD8;
+    centroid float3 worldPosition : TEXCOORD9;
+#else
+    float3 localPosition : TEXCOORD8;
+    float3 worldPosition : TEXCOORD9;
+#endif
+    nointerpolation float3 localRayReference : TEXCOORD10;
+    nointerpolation float3 worldRayReference : TEXCOORD11;
+    nointerpolation uint orthographic : TEXCOORD12;
+    nointerpolation float3 worldViewForward : TEXCOORD13;
+    nointerpolation float3 worldCenter : TEXCOORD14;
+};
+
+float2 OctahedralUv(float3 direction)
+{
+    if (MaterialSrg::m_hemisphere)
+    {
+        direction.z = max(direction.z, 0.0);
+        if (dot(direction, direction) < 1e-8)
+            direction = float3(0, 0, 1);
+    }
+    float2 xy = direction.xy / dot(abs(direction), float3(1, 1, 1));
+    if (MaterialSrg::m_hemisphere)
+        xy = float2(xy.x - xy.y, xy.x + xy.y);
+    else if (direction.z < 0.0)
+        xy = (1.0 - abs(xy.yx)) * float2(xy.x < 0 ? -1 : 1, xy.y < 0 ? -1 : 1);
+    return saturate(xy * 0.5 + 0.5);
+}
+
+float3 DecodeFrame(float2 uv)
+{
+    float2 xy = uv * 2.0 - 1.0;
+    if (MaterialSrg::m_hemisphere)
+        xy = float2(xy.x + xy.y, xy.y - xy.x) * 0.5;
+    float z = 1.0 - abs(xy.x) - abs(xy.y);
+    if (!MaterialSrg::m_hemisphere && z < 0.0)
+        xy = (1.0 - abs(xy.yx)) * float2(xy.x < 0 ? -1 : 1, xy.y < 0 ? -1 : 1);
+    return normalize(float3(xy, z));
+}
+
+// Match Baker::SetView. The Z faces use +Y as their reference up axis.
+float3 CaptureRight(float3 outward)
+{
+    const float3 referenceUp = abs(outward.z) > 0.99 ? float3(0, 1, 0) : float3(0, 0, 1);
+    return normalize(cross(-outward, referenceUp));
+}
+
+#include "ProxyStrips.azsli"
+
+VertexOutput MainVS(float3 position : POSITION,
+    float2 inputUv : UV0,
+    uint instanceId : SV_InstanceID)
+{
+    float4x4 world = GetObjectToWorldMatrix(instanceId);
+    float3 center = mul(world, float4(0, 0, 0, 1)).xyz;
+    float3 camera = mul(ViewSrg::m_viewMatrixInverse, float4(0, 0, 0, 1)).xyz;
+    float3x3 rotationScale = (float3x3)world;
+    // A world-space row vector times the inverse transpose gives the
+    // object-space direction even when the three scales differ.
+    float3x3 normalToWorld = GetObjectToWorldMatrixInverseTranspose(instanceId);
+    bool orthographic = abs(ViewSrg::m_projectionMatrix[3][3]) > 0.5;
+    float3 viewForward = mul(ViewSrg::m_viewMatrixInverse, float4(0, 0, -1, 0)).xyz;
+#if defined(IMPOSTOR_TIGHT_BOUNDS) || defined(IMPOSTOR_SURFACE_MESH)
+    VertexOutput output = (VertexOutput)0;
+#ifdef IMPOSTOR_SURFACE_MESH
+    output.atlasUv = inputUv;
+#endif
+    output.localPosition = position;
+    output.worldPosition = center + mul(rotationScale, output.localPosition);
+    output.orthographic = orthographic;
+    output.worldViewForward = viewForward;
+    output.worldCenter = center;
+    output.worldRayReference = orthographic ? viewForward : camera;
+    output.localRayReference = mul(orthographic ? viewForward : camera - center, normalToWorld);
+    output.position = mul(ViewSrg::m_viewProjectionMatrix, float4(output.worldPosition, 1));
+    output.normalToWorld = normalToWorld;
+    return output;
+#else
+    float3 direction = normalize(mul(orthographic ? -viewForward : camera - center, normalToWorld));
+
+    uint2 tile;
+    uint2 atlasGrid;
+    float3 frameDirection;
+    if (MaterialSrg::m_method == 1)
+    {
+        float3 magnitude = abs(direction);
+        uint axis = magnitude.x >= magnitude.y && magnitude.x >= magnitude.z ? 0 : (magnitude.y >= magnitude.z ? 1 : 2);
+        uint face = axis * 2 + (direction[axis] < 0 ? 1 : 0);
+        tile = uint2(face % 3, face / 3);
+        atlasGrid = uint2(3, 2);
+        frameDirection = float3(0, 0, 0);
+        frameDirection[axis] = direction[axis] < 0 ? -1 : 1;
+    }
+    else
+    {
+        uint grid = max(MaterialSrg::m_grid, 2u);
+        tile = (uint2)round(OctahedralUv(direction) * (grid - 1));
+        atlasGrid = uint2(grid, grid);
+        frameDirection = DecodeFrame(float2(tile) / (grid - 1));
+    }
+
+    float3 frameRight = CaptureRight(frameDirection);
+    float3 cardRight = frameRight;
+    if (!MaterialSrg::m_farBillboard && (MaterialSrg::m_method >= 2 || all(MaterialSrg::m_boxHalfExtents > 0.0)))
+    {
+        // The quad only covers the rays in box mode. Its roll must be
+        // independent of which object-space face the rays hit.
+        const float3 viewRight = mul(ViewSrg::m_viewMatrixInverse, float4(1, 0, 0, 0)).xyz;
+        cardRight = normalize(mul(viewRight, normalToWorld));
+    }
+    float3 projectedRight = cardRight - direction * dot(direction, cardRight);
+    if (dot(projectedRight, projectedRight) < 1e-6)
+        projectedRight = CaptureRight(direction);
+    float3 right = normalize(projectedRight);
+    float3 up = cross(right, -direction);
+    float2 stripPosition=position.xz;
+    float fittedFront=-1e20;
+    if(MaterialSrg::m_method==1&&MaterialSrg::m_cornerLayout==11&&
+        !MaterialSrg::m_farBillboard&&MaterialSrg::m_fitProxyStrips&&MaterialSrg::m_stripBoundsReady&&MaterialSrg::m_sharedSurfaceBoundsReady)
+        stripPosition=FitConnectedStrip(position.xz,uint(round(inputUv.y)),right,up,direction,
+            length(mul(camera-center,normalToWorld)),orthographic,fittedFront);
+    else if(MaterialSrg::m_method==1&&!MaterialSrg::m_farBillboard&&MaterialSrg::m_fitProxyStrips&&MaterialSrg::m_stripBoundsReady&&
+        (MaterialSrg::m_cornerLayout!=11||MaterialSrg::m_sharedSurfaceBoundsReady))
+        stripPosition.x=FitProxyStrip(position.x,uint(round(inputUv.y)),right,up,direction,
+            length(mul(camera-center,normalToWorld)),orthographic);
+    float3 localPosition = right * stripPosition.x + up * stripPosition.y;
+    float3 offset = mul(rotationScale, localPosition);
+    float3 frameUp = cross(frameRight, -frameDirection);
+
+    float pitch = MaterialSrg::m_tileSize + 4.0;
+    float2 uv = float2(position.x, -position.z) * 0.5 + 0.5;
+    VertexOutput output;
+    output.localPosition = localPosition;
+    output.worldPosition = center + offset;
+    output.orthographic = orthographic;
+    output.worldViewForward = viewForward;
+    output.worldCenter = center;
+    output.worldRayReference = orthographic ? viewForward : camera;
+    output.localRayReference = mul(orthographic ? viewForward : camera - center, normalToWorld);
+    output.position = mul(ViewSrg::m_viewProjectionMatrix, float4(output.worldPosition, 1));
+#ifdef IMPOSTOR_NATIVE_SHADOW_DEPTH
+    // Rasterize a conservative near depth, leaving actual surface rays
+    // unchanged. Per-strip bounds enable earlier depth rejection.
+    if(output.position.w>0)
+    {
+        float frontDepth=0;
+        if(orthographic&&MaterialSrg::m_sharedSurfaceBoundsReady)
+        {
+            const float front=fittedFront>-1e10?fittedFront:SharedSurfaceFront(direction);
+            if(front>-1e10)
+            {
+                const float3 frontWorld=center+mul(rotationScale,localPosition+direction*front);
+                const float4 frontClip=mul(ViewSrg::m_viewProjectionMatrix,float4(frontWorld,1));
+                if(frontClip.w>0)frontDepth=saturate(frontClip.z/frontClip.w);
+            }
+        }
+        output.position.z=frontDepth*output.position.w;
+    }
+#endif
+#ifdef IMPOSTOR_SHARED_SURFACE_DEPTH
+    // Keep the original ray and all interpolants. Only raster depth is
+    // moved to a conservative plane in front of the reconstructed sections.
+    // Reverse-Z means a larger depth is nearer. If the camera lies near or
+    // inside the bound, fall back to the near clip depth (safe, no rejection).
+    if(output.position.w>0&&!MaterialSrg::m_farBillboard)
+    {
+        const float3 localCamera=mul(camera-center,normalToWorld);
+        const float distance=length(localCamera);
+        const float front=fittedFront>-1e10?fittedFront:SharedSurfaceFront(direction);
+        float conservativeDepth=1;
+        if(MaterialSrg::m_sharedSurfaceBoundsReady && (orthographic||distance>front+0.001))
+        {
+            const float3 frontLocal=orthographic?localPosition+direction*front:
+                localCamera+(localPosition-localCamera)*(1-front/distance);
+            const float4 frontClip=mul(ViewSrg::m_viewProjectionMatrix,float4(center+mul(rotationScale,frontLocal),1));
+            if(frontClip.w>0)conservativeDepth=saturate(frontClip.z/frontClip.w);
+        }
+        output.position.z=max(output.position.z,conservativeDepth*output.position.w);
+    }
+#endif
+    output.atlasUv = (tile * pitch + 2.0 + uv * MaterialSrg::m_tileSize) / (atlasGrid * pitch);
+    output.capturePosition = float3(dot(localPosition, frameRight), -dot(localPosition, frameUp), dot(localPosition, frameDirection));
+    output.captureRay = float2(dot(direction, frameRight), -dot(direction, frameUp)) / max(dot(direction, frameDirection), 0.25);
+    output.tileOrigin = (tile * pitch + 2.0) / (atlasGrid * pitch);
+    output.tileSize = MaterialSrg::m_tileSize / (atlasGrid * pitch);
+    output.normalToWorld = normalToWorld;
+    return output;
+#endif
+}
+
+float2 ResolveAtlasUv(VertexOutput input)
+{
+    if (!MaterialSrg::m_relight)
+        return input.atlasUv;
+
+    // Use the original capture where the depth adjustment runs off the
+    // selected tile or loses the surface at a silhouette or depth break.
+    float2 baseUv = input.capturePosition.xy * 0.5 + 0.5;
+    float2 uv = baseUv;
+    for (uint step = 0; step < 2; ++step)
+    {
+        if (any(uv < 0.0) || any(uv > 1.0))
+            return input.atlasUv;
+        float2 sampleUv = input.tileOrigin + uv * input.tileSize;
+        if (MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler, sampleUv, 0).a < MaterialSrg::m_cutoff)
+            return input.atlasUv;
+        float depth = MaterialSrg::m_normalDepth.SampleLevel(MaterialSrg::m_sampler, sampleUv, 0).a;
+        float captureZ = 1.0 - 2.0 * depth;
+        uv = baseUv + input.captureRay * ((captureZ - input.capturePosition.z) * 0.5);
+    }
+    if (any(uv < 0.0) || any(uv > 1.0))
+        return input.atlasUv;
+    float2 reprojectedUv = input.tileOrigin + uv * input.tileSize;
+    float alpha = MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler, reprojectedUv, 0).a;
+    return alpha >= MaterialSrg::m_cutoff ? reprojectedUv : input.atlasUv;
+}
+
+struct SurfaceSample
+{
+    float3 localHit;
+    bool fillLayer;
+    bool repaired;
+    float2 atlasUv;
+    float4 color;
+    float depth;
+    float3 volumeNormal;
+    float2 volumeProperties;
+    float3 radialHit;
+    bool foliageLighting;
+    bool foliageLeaf;
+    float2 foliageVisibility;
+};
+
+float VolumeDeviceDepth(VertexOutput input, float distance, float rayLength)
+{
+    const float3 worldDelta = input.orthographic ? input.worldRayReference : input.worldPosition - input.worldRayReference;
+    const float3 worldHit = input.worldPosition + worldDelta * (distance / max(rayLength, 1e-6));
+    const float4 clipHit = mul(ViewSrg::m_viewProjectionMatrix, float4(worldHit, 1));
+    clip(clipHit.w - 1e-6);
+    const float depth = clipHit.z / clipHit.w;
+    clip(min(depth, 1.0 - depth));
+    return depth;
+}
+
+float2 BoxFaceAtlasUv(float3 hit, uint face, uint tileSize)
+{
+    const uint axis = face / 2;
+    float3 normal = float3(0, 0, 0);
+    normal[axis] = face % 2 == 0 ? 1.0 : -1.0;
+    const float3 right = CaptureRight(normal);
+    const float3 up = cross(right, -normal);
+    const float2 uv = float2(dot(hit, right), -dot(hit, up)) * 0.5 + 0.5;
+    const uint2 tile = uint2(face % 3, face / 3);
+    const float pitch = tileSize + 4.0;
+    return (tile * pitch + 2.0 + uv * tileSize) / (float2(3, 2) * pitch);
+}
+
+float2 BoxFaceAtlasUv(float3 hit, uint face)
+{
+    return BoxFaceAtlasUv(hit,face,MaterialSrg::m_tileSize);
+}
+
+// Intersect each camera-facing capture independently. Color, normal and
+// depth all belong to the nearest valid hit; projections are never blended.
+bool SampleBoxFaceDepth(float3 surfacePoint, uint face, bool fillLayer, out float captured, out float3 capturedNormal)
+{
+    const uint tileSize=fillLayer && MaterialSrg::m_peeledLayer ? MaterialSrg::m_repairTileSize : MaterialSrg::m_tileSize;
+    captured = 0.0;
+    capturedNormal = float3(0, 0, 0);
+    const uint axis = face / 2;
+    float3 outward = float3(0, 0, 0);
+    const float depthExtent = fillLayer && !MaterialSrg::m_peeledLayer ? 1.0 : max(MaterialSrg::m_captureDepthExtents[axis], 1e-5);
+    outward[axis] = face % 2 == 0 ? 1.0 : -1.0;
+    const float3 right = CaptureRight(outward);
+    const float3 up = cross(right, -outward);
+    if (abs(dot(surfacePoint, right)) > 1.0 || abs(dot(surfacePoint, up)) > 1.0)
+        return false;
+    const float2 uv = BoxFaceAtlasUv(surfacePoint, face, tileSize);
+    const float2 dimensions = float2(3, 2) * (tileSize + 4.0);
+    const float2 pixel = uv * dimensions - 0.5;
+    const int2 basePixel = int2(floor(pixel));
+    const float2 fraction = frac(pixel);
+    float coverage = 0.0;
+    float weightedDepth = 0.0;
+    float3 weightedNormal = float3(0, 0, 0);
+    float minimumDepth = 1.0;
+    float maximumDepth = 0.0;
+    float depths[4];
+    float strongestWeight = -1.0;
+    float selectedDepth = 0.0;
+    float3 selectedNormal = float3(0, 0, 0);
+    // Empty capture pixels contain far-plane depth. Normalize filtering by
+    // coverage so those pixels cannot pull a leaf/silhouette into a curtain.
+    for (uint tap = 0; tap < 4; ++tap)
+    {
+        const int2 offset = int2(tap % 2, tap / 2);
+        const float2 weight = lerp(1.0 - fraction, fraction, float2(offset));
+        const int3 texel = int3(basePixel + offset, 0);
+        const float alpha = fillLayer ? MaterialSrg::m_fillColor.Load(texel).a : MaterialSrg::m_color.Load(texel).a;
+        const float coveredWeight = weight.x * weight.y * alpha;
+        coverage += coveredWeight;
+        const float4 normalDepth = fillLayer ? MaterialSrg::m_fillNormalDepth.Load(texel) : MaterialSrg::m_normalDepth.Load(texel);
+        const float3 sampleNormal = normalDepth.xyz * 2.0 - 1.0;
+        float planeDepth = normalDepth.a;
+        depths[tap] = planeDepth;
+        weightedDepth += coveredWeight * planeDepth;
+        weightedNormal += coveredWeight * sampleNormal;
+        if (coveredWeight > 1e-6)
+        {
+            minimumDepth = min(minimumDepth, normalDepth.a);
+            maximumDepth = max(maximumDepth, normalDepth.a);
+            if (coveredWeight > strongestWeight)
+            {
+                strongestWeight = coveredWeight;
+                selectedDepth = planeDepth;
+                selectedNormal = sampleNormal;
+            }
+        }
+    }
+    if (coverage < max(MaterialSrg::m_cutoff, 1e-6))
+    {
+        // Repair only an enclosed crack, never extend an outer silhouette.
+        const int2 center=int2(floor(pixel+0.5));
+        const int2 tileStart=int2(face%3,face/3)*(tileSize+4)+2;
+        for(uint radius=1;radius<=min(MaterialSrg::m_repairRadius,2u);++radius)
+        {
+            if(any(center-int(radius)<tileStart) || any(center+int(radius)>=tileStart+int(tileSize))) continue;
+            float first=1.0,last=0.0,sum=0.0;bool surrounded=true;
+            for(uint neighbor=0;neighbor<4;++neighbor)
+            {
+                const int2 offset=neighbor<2 ? int2(neighbor==0 ? -int(radius) : int(radius),0) : int2(0,neighbor==2 ? -int(radius) : int(radius));
+                const int3 at=int3(center+offset,0);
+                const float alpha=fillLayer ? MaterialSrg::m_fillColor.Load(at).a : MaterialSrg::m_color.Load(at).a;
+                const float depth=fillLayer ? MaterialSrg::m_fillNormalDepth.Load(at).a : MaterialSrg::m_normalDepth.Load(at).a;
+                surrounded=surrounded && alpha>=MaterialSrg::m_cutoff;
+                first=min(first,depth);last=max(last,depth);sum+=depth;
+            }
+            if(surrounded && (last-first)*depthExtent<=MaterialSrg::m_repairTolerance/max(float(tileSize),1.0))
+            {
+                captured=depthExtent*(1.0-0.5*sum);
+                capturedNormal=outward;
+                return true;
+            }
+        }
+        return false;
+    }
+    // Bilinear interpolation across distinct depth layers invents connecting
+    // surfaces. At large jumps, use the strongest covered texel's layer
+    // instead; the intersection residual check rejects the resulting jump.
+    const bool depthEdge = (maximumDepth - minimumDepth) * depthExtent >
+        2.0 / max(float(tileSize), 1.0);
+    captured = depthExtent * (1.0 - 2.0 * (depthEdge ? selectedDepth : weightedDepth / coverage));
+    if (depthEdge)
+        weightedNormal = selectedNormal;
+    // Geometry follows the depth neighborhood, never the shading normal map.
+    const float dx = lerp(depths[1]-depths[0], depths[3]-depths[2], fraction.y);
+    const float dy = lerp(depths[2]-depths[0], depths[3]-depths[1], fraction.x);
+    const float3 geometric = outward + depthExtent * tileSize * (right * dx - up * dy);
+    capturedNormal = depthEdge ? outward : normalize(geometric);
+    return true;
+}
+
+bool SampleBoxFaceDepth(float3 surfacePoint, uint face, out float captured, out float3 capturedNormal)
+{
+    return SampleBoxFaceDepth(surfacePoint, face, false, captured, capturedNormal);
+}
+
+bool SampleBoxFaceDepth(float3 surfacePoint, uint face, out float captured)
+{
+    float3 unusedNormal;
+    return SampleBoxFaceDepth(surfacePoint, face, captured, unusedNormal);
+}
+
+float BoxFaceDepthField(float3 surfacePoint, uint face, bool fillLayer)
+{
+    float captured;
+    float3 unusedNormal;
+    if (!SampleBoxFaceDepth(surfacePoint, face, fillLayer, captured, unusedNormal))
+        return 2.0;
+    const float faceSign = face % 2 == 0 ? 1.0 : -1.0;
+    return faceSign * surfacePoint[face / 2] - captured;
+}
+
+bool BoxHitConsistent(float3 surfacePoint, uint ownerFace)
+{
+    // Shell bakes deliberately clear redundant samples from later views.
+    // Their transparency means "owned by another capture", not empty space.
+    if (MaterialSrg::m_sixViewSurfaceShell)
+        return true;
+    float ownerDepth;
+    float3 surfaceNormal;
+    if (!SampleBoxFaceDepth(surfacePoint, ownerFace, ownerDepth, surfaceNormal))
+        return false;
+    // A back-facing or edge-on capture is not a reliable witness for a thin
+    // surface. A weaker capture must not erase a stronger owner's evidence.
+    const float ownerAlignment = abs(surfaceNormal[ownerFace / 2]);
+    const float tolerance = max(0.0015, 2.0 / max(float(MaterialSrg::m_tileSize), 1.0));
+    for (uint face = 0; face < 6; ++face)
+    {
+        const float faceSign = face % 2 == 0 ? 1.0 : -1.0;
+        const float alignment = faceSign * surfaceNormal[face / 2];
+        if (face == ownerFace || alignment <= max(0.25, ownerAlignment + 0.05))
+            continue;
+        float captured;
+        if (!SampleBoxFaceDepth(surfacePoint, face, captured))
+            return false;
+        if (faceSign * surfacePoint[face / 2] > captured + tolerance / alignment)
+            return false;
+    }
+    return true;
+}
+
+SurfaceSample ResolveDepthBoxLayer(VertexOutput input, bool repairLayer, uint axisFilter)
+{
+    SurfaceSample surface = (SurfaceSample)0;
+    const float3 bounds = MaterialSrg::m_boxHalfExtents;
+    const float3 origin = input.orthographic ? input.localPosition : input.localRayReference;
+    const float3 ray = input.orthographic ? input.localRayReference : input.localPosition - origin;
+    const float3 safeRay = select(abs(ray) < 1e-7, select(ray < 0, -1e-7, 1e-7), ray);
+    // RGBA16F depth can round a captured flat surface just outside its
+    // original bounds. Pad only the search interval, not the reconstructed
+    // surface, so that crossing is still bracketed.
+    const float3 searchBounds = bounds + 0.001;
+    const float3 slabA = (-searchBounds - origin) / safeRay;
+    const float3 slabB = (searchBounds - origin) / safeRay;
+    const float3 lower = min(slabA, slabB);
+    const float3 upper = max(slabA, slabB);
+    const float boxStart = max(max(max(lower.x, lower.y), lower.z), input.orthographic ? -1e20 : 0.0);
+    const float boxEnd = min(min(upper.x, upper.y), upper.z);
+    if (boxStart > boxEnd)
+    {
+        clip(-1.0);
+        return surface;
+    }
+    float nearest = 1e20;
+    uint winningFace = 0;
+    bool winningFill = false;
+    float winningAlignment = -1.0;
+    uint hitFaces[3]={0,2,4};
+    float hitDistances[3] = {1e20, 1e20, 1e20};
+    float hitQualities[3] = {-1.0, -1.0, -1.0};
+    // Independent implementation of depth-first, sampling-quality selection.
+    // Keep every observation; only near-coincident hits can compete on quality.
+    const float tieDistance = 1.0 / (max(float(MaterialSrg::m_tileSize), 1.0) * max(length(ray), 1e-6));
+    for (uint axis = 0; axis < 3; ++axis)
+    {
+        if(axis!=axisFilter) continue;
+        if (abs(ray[axis]) < 1e-6)
+            continue;
+        for(uint faceSide=0;faceSide<2;++faceSide)
+        {
+        const uint face = axis * 2 + faceSide;
+        for (uint layer = 0; layer < 1u; ++layer)
+        {
+            const bool fillLayer = repairLayer;
+            const float start = boxStart;
+            const float end = boxEnd;
+            float previous = start;
+            float previousField = BoxFaceDepthField(origin + ray * start, face, fillLayer);
+            // Bound image-plane travel per step, independently for each capture.
+            // Fixed 64-step searches skip narrow but valid captured features.
+            float3 outward=float3(0,0,0);outward[axis]=face%2==0 ? 1.0 : -1.0;
+            const float3 right=CaptureRight(outward),up=cross(right,-outward);
+            const uint searchSize=fillLayer && MaterialSrg::m_peeledLayer ? MaterialSrg::m_repairTileSize : MaterialSrg::m_tileSize;
+            const float3 travel=ray*(end-start);
+            const float projectedSpan=max(abs(dot(travel,right)),abs(dot(travel,up)));
+            const uint searchSteps=uint(clamp(ceil(projectedSpan*0.5*searchSize*clamp(MaterialSrg::m_depthSearchDensity,0.5,4.0)),64.0,2048.0));
+            for (uint stepIndex = 0; stepIndex <= searchSteps; ++stepIndex)
+            {
+                const float distance = lerp(start, end, float(stepIndex) / float(searchSteps));
+                const float field = BoxFaceDepthField(origin + ray * distance, face, fillLayer);
+                // Search this face's depth image without consulting other faces.
+                if (((field <= 0.0 && previousField >= 0.0) || (field >= 0.0 && previousField <= 0.0)) ||
+                    (stepIndex == 0 && abs(field) < 1e-5))
+                {
+                    float low = previous;
+                    float high = distance;
+                    float lowField=previousField;
+                    for (uint refine = 0; refine < 7; ++refine)
+                    {
+                        const float middle = (low + high) * 0.5;
+                        const float middleField=BoxFaceDepthField(origin + ray * middle, face, fillLayer);
+                        if((middleField>=0.0)==(lowField>=0.0)) { low=middle;lowField=middleField; }
+                        else high=middle;
+                    }
+                    // Alpha silhouettes and depth discontinuities can change the
+                    // field's sign without intersecting a captured surface. Reject
+                    // those jumps rather than extruding their edges into geometry.
+                    const float residual = BoxFaceDepthField(origin + ray * high, face, fillLayer);
+                    if (abs(residual) <= 0.0015)
+                    {
+                        float captured;
+                        float3 geometricNormal;
+                        if (SampleBoxFaceDepth(origin + ray * high, face, fillLayer, captured, geometricNormal) && high<hitDistances[axis])
+                        {
+                            hitDistances[axis] = high;
+                            hitFaces[axis] = face;
+                            hitQualities[axis] = abs(ray[axis]) / max(length(ray), 1e-6) * abs(geometricNormal[axis]);
+                            nearest = min(nearest, high);
+                        }
+                        break;
+                    }
+                }
+                previous = distance;
+                previousField = field;
+            }
+        }
+        }
+    }
+    if (nearest == 1e20) return surface;
+    const float nearestHit = nearest;
+    for (uint axis = 0; axis < 3; ++axis)
+    {
+        // A true foreground/background separation remains depth ordered.
+        // Fixed axis order breaks exact quality ties deterministically.
+        if (hitDistances[axis] <= nearestHit + tieDistance && hitQualities[axis] > winningAlignment)
+        {
+            nearest = hitDistances[axis];
+            winningFace = hitFaces[axis];
+            winningAlignment = hitQualities[axis];
+        }
+    }
+    const float3 surfacePoint = origin + ray * nearest;
+    const uint tileSize=repairLayer && MaterialSrg::m_peeledLayer ? MaterialSrg::m_repairTileSize : MaterialSrg::m_tileSize;
+    surface.atlasUv = BoxFaceAtlasUv(surfacePoint, winningFace,tileSize);
+    winningFill=repairLayer;
+    surface.fillLayer = winningFill;
+    surface.repaired = repairLayer;
+    surface.color = winningFill ? MaterialSrg::m_fillColor.SampleLevel(MaterialSrg::m_sampler, surface.atlasUv, 0) :
+        MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler, surface.atlasUv, 0);
+    if(surface.color.a<MaterialSrg::m_cutoff && MaterialSrg::m_repairRadius>0)
+    {
+        const float2 dimensions=float2(3,2)*(tileSize+4);
+        for(uint radius=1;radius<=min(MaterialSrg::m_repairRadius,2u);++radius)
+        {
+            const float2 candidate=surface.atlasUv-float2(radius,0)/dimensions;
+            const float4 color=repairLayer ? MaterialSrg::m_fillColor.SampleLevel(MaterialSrg::m_sampler,candidate,0) : MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler,candidate,0);
+            if(color.a>=MaterialSrg::m_cutoff) { surface.color=color;surface.atlasUv=candidate;surface.repaired=true;break; }
+        }
+    }
+    precise float3 worldHit = input.orthographic ?
+        input.worldPosition + input.worldRayReference * nearest :
+        lerp(input.worldRayReference, input.worldPosition, nearest);
+    precise float4 clipHit = mul(ViewSrg::m_viewProjectionMatrix, float4(worldHit, 1));
+    clip(clipHit.w - 1e-6);
+    surface.depth = clipHit.z / clipHit.w;
+    clip(min(surface.depth, 1.0 - surface.depth));
+    return surface;
+}
+
+#include "PackedMidpoint.azsli"
+
+SurfaceSample ResolveDepthBox(VertexOutput input)
+{
+    SurfaceSample result=(SurfaceSample)0;
+    // Independent clamshell pairs. Keep every capture; only normal visibility
+    // (the nearest surface) decides what is displayed. No duplicate masks,
+    // repair layers, or cross-pair quality selection.
+    for(uint axis=0;axis<3;++axis)
+    {
+        VertexOutput pairInput=input;
+        const float scale=clamp(MaterialSrg::m_pairScales[axis],.95,1.05);
+        pairInput.localPosition/=scale;
+        pairInput.localRayReference/=scale;
+        SurfaceSample candidate;
+        if(MaterialSrg::m_hasPackedDepth)
+            candidate=ResolvePackedMidpoint(pairInput,false,axis);
+        else
+            candidate=ResolveDepthBoxLayer(pairInput,false,axis);
+        if(candidate.color.a>=MaterialSrg::m_cutoff && (result.color.a<MaterialSrg::m_cutoff || candidate.depth>result.depth))
+            result=candidate;
+    }
+    return result;
+}
+
+#include "SupplementalPatches.azsli"
+#include "CornerViews.azsli"
+
+// Shared depth witness: reconstruct a small tangent patch from covered,
+// depth-continuous neighbors. Shading normals never move the surface.
+bool FastBoxField(float3 position, uint face, out float field)
+{
+    const float2 uv = BoxFaceAtlasUv(position,face);
+    const float2 dimensions = float2(3,2)*(MaterialSrg::m_tileSize+4);
+    const int2 tileStart = int2(face%3,face/3)*(MaterialSrg::m_tileSize+4)+2;
+    int2 texel;
+    field = 0;
+    if(!FootprintTexel(uv*dimensions,tileStart,int2(MaterialSrg::m_tileSize,MaterialSrg::m_tileSize),false,
+        2.0/max(float(MaterialSrg::m_tileSize),1.0),max(MaterialSrg::m_captureDepthExtents[face/2],1e-5),texel)) return false;
+    const float extent=max(MaterialSrg::m_captureDepthExtents[face/2],1e-5);
+    const float sign=face%2==0?1.0:-1.0;
+    float reconstructed=extent*(1-2*MaterialSrg::m_normalDepth.Load(int3(texel,0)).a);
+    if(MaterialSrg::m_sharedCornerDepth)
+    {
+        const float2 local=(uv*dimensions-float2(tileStart))/MaterialSrg::m_tileSize;
+        float measured,crossHeight;float2 slope;
+        if(SharedCornerSample(local,face,measured,slope,crossHeight))reconstructed=measured;
+        field=sign*position[face/2]-reconstructed;return true;
+    }
+    const float2 latticePosition=clamp(uv*dimensions-.5,float2(tileStart),float2(tileStart+int(MaterialSrg::m_tileSize)-1));
+    const int2 base=min(int2(floor(latticePosition)),tileStart+int(MaterialSrg::m_tileSize)-2);
+    const float2 xy=latticePosition-float2(base);
+    float heights[4];bool covered=true;
+    for(uint corner=0;corner<4;++corner)
+    {
+        const int2 at=base+int2(corner&1,corner>>1);
+        covered=covered&&!InPackedPatch(at)&&MaterialSrg::m_color.Load(int3(at,0)).a>=MaterialSrg::m_cutoff;
+        heights[corner]=extent*(1-2*MaterialSrg::m_normalDepth.Load(int3(at,0)).a);
+    }
+    if(covered&&SurfaceHeightContinuous(heights[0],heights[1],heights[2],heights[3],4.0/MaterialSrg::m_tileSize))
+        reconstructed=SurfacePatchConnectedHeight(heights[0],heights[1],heights[2],heights[3],xy.x,xy.y);
+    field = sign*position[face/2]-reconstructed;
+    return true;
+}
+
+// Fixed budget: three facing captures, eight coarse intervals and at most eight
+// safeguarded secant refinements per bracket. Never clamp a fake hit to the box.
+SurfaceSample ResolveFastDepthBox(VertexOutput input)
+{
+    SurfaceSample surface = (SurfaceSample)0;
+    const float3 origin = input.orthographic ? input.localPosition : input.localRayReference;
+    const float3 ray = input.orthographic ? input.localRayReference : input.localPosition-origin;
+    const float3 safeRay = select(abs(ray)<1e-7,select(ray<0,-1e-7,1e-7),ray);
+    const float3 bounds = MaterialSrg::m_boxHalfExtents+.001;
+    const float3 a = (-bounds-origin)/safeRay, b = (bounds-origin)/safeRay;
+    const float3 lower = min(a,b), upper = max(a,b);
+    const float start = max(max(max(lower.x,lower.y),lower.z),input.orthographic ? -1e20 : 0.0);
+    const float end = min(min(upper.x,upper.y),upper.z);
+    if(start>end) return surface;
+    float nearest = 1e20;
+    const float tolerance = 1e-5;
+    for(uint axis=0;axis<3;++axis)
+    {
+        if(abs(ray[axis])<1e-6) continue;
+        const uint face = axis*2+(ray[axis]>0 ? 1u : 0u);
+        float previous = start, previousField;
+        bool previousValid = FastBoxField(origin+ray*start,face,previousField);
+        for(uint step=1;step<=8;++step)
+        {
+            const float distance = lerp(start,end,float(step)/8.0);
+            float field;
+            const bool valid = FastBoxField(origin+ray*distance,face,field);
+            float hit = 1e20;
+            if(valid && abs(field)<=tolerance) hit=distance;
+            if(previousValid && abs(previousField)<=tolerance) hit=min(hit,previous);
+            if(valid && previousValid && field*previousField<0)
+            {
+                float low=previous, high=distance, lowField=previousField, highField=field;
+                for(uint refine=0;refine<8;++refine)
+                {
+                    const float fraction=clamp(lowField/(lowField-highField),.05,.95);
+                    const float trial=lerp(low,high,fraction);
+                    float trialField;
+                    if(!FastBoxField(origin+ray*trial,face,trialField)) break;
+                    if(abs(trialField)<=tolerance) { hit=min(hit,trial);break; }
+                    if((trialField>=0)==(lowField>=0)) { low=trial;lowField=trialField; }
+                    else { high=trial;highField=trialField; }
+                }
+            }
+            if(hit<nearest)
+            {
+                float2 uv=BoxFaceAtlasUv(origin+ray*hit,face);
+                const float2 dimensions=float2(3,2)*(MaterialSrg::m_tileSize+4);
+                const int2 tileStart=int2(face%3,face/3)*(MaterialSrg::m_tileSize+4)+2;
+                int2 texel;
+                if(!FootprintTexel(uv*dimensions,tileStart,int2(MaterialSrg::m_tileSize,MaterialSrg::m_tileSize),false,
+                    2.0/max(float(MaterialSrg::m_tileSize),1.0),max(MaterialSrg::m_captureDepthExtents[face/2],1e-5),texel))
+                { previous=distance;previousField=field;previousValid=valid;continue; }
+                if(any(texel!=int2(floor(uv*dimensions)))) uv=(float2(texel)+.5)/dimensions;
+                const float4 color=MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler,uv,0);
+                if(color.a>=MaterialSrg::m_cutoff)
+                {
+                    nearest=hit;surface.atlasUv=uv;surface.color=color;
+                    break;
+                }
+            }
+            previous=distance;previousField=field;previousValid=valid;
+        }
+    }
+    if(nearest==1e20) return ResolveSupplementalPatches(input,origin,ray,start,end);
+    surface.localHit=origin+ray*nearest;
+    const float3 worldHit=input.orthographic ? input.worldPosition+input.worldRayReference*nearest :
+        lerp(input.worldRayReference,input.worldPosition,nearest);
+    const float4 clipHit=mul(ViewSrg::m_viewProjectionMatrix,float4(worldHit,1));
+    clip(clipHit.w-1e-6);
+    surface.depth=clipHit.z/clipHit.w;
+    clip(min(surface.depth,1-surface.depth));
+    return surface;
+}
+
+SurfaceSample ResolveSurface(VertexOutput input)
+{
+#ifdef IMPOSTOR_SURFACE_MESH
+    SurfaceSample meshSurface = (SurfaceSample)0;
+    meshSurface.atlasUv = input.atlasUv;
+    meshSurface.depth = input.position.z;
+    meshSurface.color = MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler, input.atlasUv, 0);
+    // Opaque geometry owns its silhouette. Image coverage must not punch
+    // pixel-shaped holes in a valid triangle at a capture boundary.
+    if (!MaterialSrg::m_surfaceCutout) meshSurface.color.a = 1.0;
+    return meshSurface;
+#else
+    SurfaceSample surface = (SurfaceSample)0;
+    surface.depth = input.position.z;
+    if (!all(MaterialSrg::m_boxHalfExtents > 0.0))
+    {
+        surface.atlasUv = ResolveAtlasUv(input);
+        surface.color = MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler, surface.atlasUv, 0);
+        return surface;
+    }
+
+    if (MaterialSrg::m_method == 1)
+    {
+        if(MaterialSrg::m_cornerLayout==11&&MaterialSrg::m_farBillboard)return ResolveFarBillboard(input);
+        if(MaterialSrg::m_cornerLayout>0) return ResolveCornerViews(input);
+        return ResolveFastDepthBox(input);
+    }
+
+    const float3 extents = MaterialSrg::m_boxHalfExtents;
+    float3 boxMin = select(MaterialSrg::m_negativeFaceDepths >= -1.0,
+        clamp(-MaterialSrg::m_negativeFaceDepths, -extents, extents), -extents);
+    float3 boxMax = select(MaterialSrg::m_positiveFaceDepths >= -1.0,
+        clamp(MaterialSrg::m_positiveFaceDepths, -extents, extents), extents);
+    const bool3 validAxis = boxMax - boxMin > 1e-5;
+    boxMin = select(validAxis, boxMin, -extents);
+    boxMax = select(validAxis, boxMax, extents);
+    if (MaterialSrg::m_method == 1)
+    {
+        boxMin = -extents;
+        boxMax = extents;
+    }
+    const float3 origin = input.orthographic ? input.localPosition : input.localRayReference;
+    const float3 ray = input.orthographic ? input.localRayReference : input.localPosition - origin;
+    const float3 originDx = ddx(origin);
+    const float3 originDy = ddy(origin);
+    const float3 rayDx = ddx(ray);
+    const float3 rayDy = ddy(ray);
+    const float maxFootprint = 4.0 / MaterialSrg::m_tileSize;
+    float nearest = 1e20;
+    float totalWeight = 0.0;
+    surface.atlasUv = float2(0, 0);
+    surface.color = float4(0, 0, 0, 0);
+
+    // One candidate per axis. The opposite face stays hidden even when
+    // the front-facing image has a hole.
+    for (uint axis = 0; axis < 3; ++axis)
+    {
+        if (abs(ray[axis]) < 1e-6)
+            continue;
+
+        const float faceSign = ray[axis] < 0.0 ? 1.0 : -1.0;
+        const float plane = faceSign > 0.0 ? boxMax[axis] : boxMin[axis];
+        const float distance = (plane - origin[axis]) / ray[axis];
+        if (!input.orthographic && distance <= 0.0)
+            continue;
+
+        const float3 hit = origin + ray * distance;
+        // Estimate the pixel footprint on this face. Cap it at two atlas
+        // texels in object space to avoid wide blends at grazing angles.
+        const float3 dx = originDx + rayDx * distance;
+        const float3 dy = originDy + rayDy * distance;
+        const float3 hitDx = dx - ray * (dx[axis] / ray[axis]);
+        const float3 hitDy = dy - ray * (dy[axis] / ray[axis]);
+        const float3 footprint = clamp(abs(hitDx) + abs(hitDy), 1e-5, maxFootprint);
+        float3 edgeMask = saturate(0.5 + min(hit - boxMin, boxMax - hit) / footprint);
+        edgeMask[axis] = 1.0;
+        const float coverage = edgeMask.x * edgeMask.y * edgeMask.z;
+        if (coverage <= 0.0)
+            continue;
+
+        const uint face = axis * 2 + (faceSign < 0.0 ? 1 : 0);
+        const float2 uv = BoxFaceAtlasUv(clamp(hit, boxMin, boxMax), face);
+        const float4 color = MaterialSrg::m_color.SampleLevel(MaterialSrg::m_sampler, uv, 0);
+        const float weight = coverage * color.a;
+        if (weight <= 0.0)
+            continue;
+
+        totalWeight += weight;
+        surface.color.rgb = lerp(surface.color.rgb, color.rgb, weight / totalWeight);
+        if (distance < nearest)
+        {
+            nearest = distance;
+            surface.atlasUv = uv;
+        }
+    }
+    surface.color.a = saturate(totalWeight);
+    clip(surface.color.a - MaterialSrg::m_cutoff);
+
+    float3 worldHit = input.orthographic
+        ? input.worldPosition + input.worldRayReference * nearest
+        : lerp(input.worldRayReference, input.worldPosition, nearest);
+    precise float4 clipHit = mul(ViewSrg::m_viewProjectionMatrix, float4(worldHit, 1));
+    clip(clipHit.w - 1e-6);
+    surface.depth = clipHit.z / clipHit.w;
+    clip(min(surface.depth, 1.0 - surface.depth));
+    return surface;
+#endif
+}
+
+// Lazarov's environment BRDF approximation, also used by Atom's IBL shader.
+float3 VolumeEnvironmentBrdf(float3 f0, float roughness, float ndotv)
+{
+    const float4 fit = roughness * float4(-1, -0.0275, -0.572, 0.022) + float4(1, 0.0425, 1.04, -0.04);
+    const float grazing = min(fit.x * fit.x, exp2(-9.28 * ndotv)) * fit.x + fit.y;
+    const float2 response = float2(-1.04, 1.04) * grazing + fit.zw;
+    return max(f0 * response.x + response.y * saturate(50.0 * f0.g), 0.0);
+}
+
+// One cached light-space map, filtered with four comparisons. Only direct
+// directional light is attenuated; ambient/environment terms remain separate.
+float CachedSunVisibility(float3 localPosition,float3 localToLight)
+{
+    if(MaterialSrg::m_method!=1 || !MaterialSrg::m_hasSunShadow || !MaterialSrg::m_useSunShadow || MaterialSrg::m_sunShadowStrength<=0) return 1;
+    const float3 direction=normalize(MaterialSrg::m_sunShadowDirection);
+    const float match=smoothstep(.990268,.999391,dot(normalize(localToLight),direction));
+    if(match<=0) return 1;
+    const float3 right=CaptureRight(direction),up=cross(direction,right);
+    const float2 uv=float2(dot(localPosition,right),-dot(localPosition,up))*.5+.5;
+    if(any(uv<0) || any(uv>1)) return 1;
+    const float receiver=dot(localPosition,direction)+clamp(MaterialSrg::m_sunShadowBias,.1,4.0)*(2.0/128.0);
+    const float2 pixel=uv*128-.5;const int2 base=int2(floor(pixel));const float2 fraction=frac(pixel);
+    float visibility=0;
+    for(uint tap=0;tap<4;++tap)
+    {
+        const int2 offset=int2(tap%2,tap/2),at=base+offset;
+        const float2 weights=lerp(1-fraction,fraction,float2(offset));
+        float lit=1;
+        if(all(at>=0) && all(at<128)) lit=receiver>=MaterialSrg::m_sunShadow.Load(int3(at,0)).r ? 1.0 : 0.0;
+        visibility+=weights.x*weights.y*lit;
+    }
+    return lerp(1.0,visibility,saturate(MaterialSrg::m_sunShadowStrength)*match);
+}
+
+float FoliageVolumeChannel(float2 packed,uint channel)
+{
+    const uint bits=channel<3?uint(packed.x+.5):uint(packed.y+.5);
+    return float((bits>>(3*(channel%3)))&7u)/7;
+}
+float FoliageVolumeVisibility(float2 packed,float3 direction)
+{
+    direction=normalize(direction);
+    const float3 weight=direction*direction;
+    return weight.x*FoliageVolumeChannel(packed,direction.x<0?1u:0u)+
+        weight.y*FoliageVolumeChannel(packed,direction.y<0?3u:2u)+
+        weight.z*FoliageVolumeChannel(packed,direction.z<0?5u:4u);
+}
+float FoliageVolumeSky(float2 packed)
+{
+    float sky=0;
+    for(uint channel=0;channel<6;++channel)sky+=FoliageVolumeChannel(packed,channel);
+    return sky/6;
+}
+
+// Raw card UVs remain unchanged when the strip vertices are fitted.
+// Draw the perimeter of each actual panel, not the captured silhouette.
+// This diagnostic is disabled by default and is never used by ShadowPS.
+bool IsPanelOutline(VertexOutput input)
+{
+    if(!MaterialSrg::m_showPanelOutlines||MaterialSrg::m_method!=1||MaterialSrg::m_cornerLayout!=11)return false;
+    const float2 uv=(input.atlasUv-input.tileOrigin)/max(input.tileSize,float2(1e-6,1e-6));
+    const float band=uv.y*8;
+    const float2 edge=float2(min(uv.x,1-uv.x),min(frac(band),1-frac(band)));
+    const float2 lineWidth=clamp(float2(fwidth(uv.x),fwidth(band))*1.25,1e-5,.25);
+    return any(edge<lineWidth);
+}
+
+// Per-card ray-work heat map. Trace the same connected surface with
+// geometry-only intersection, counting visited BVH nodes. In debug mode
+// the entire rasterized panel is visible, including normally clipped misses.
+#include "RayWorkColors.azsli"
+bool ShowRayWork()
+{
+    return !MaterialSrg::m_farBillboard&&MaterialSrg::m_showRayWork&&MaterialSrg::m_method==1&&MaterialSrg::m_cornerLayout==11;
+}
+float3 RayWorkColor(VertexOutput input)
+{
+    uint width,height;MaterialSrg::m_captureOwnership.GetDimensions(width,height);
+    const float3 origin=input.orthographic?input.localPosition:input.localRayReference;
+    const float3 ray=input.orthographic?input.localRayReference:input.localPosition-origin;
+    const ConnectedTraceHit hit=TraceConnectedDepth(origin,ray,input.orthographic?-1e20:0,width,height);
+    bool visible=hit.valid;
+    if(visible)
+    {
+        const float3 worldHit=input.orthographic?input.worldPosition+input.worldRayReference*hit.distance:
+            lerp(input.worldRayReference,input.worldPosition,hit.distance);
+        const float4 p=mul(ViewSrg::m_viewProjectionMatrix,float4(worldHit,1));
+        visible=p.w>1e-6&&p.z>=0&&p.z<=p.w;
+    }
+    return ConnectedRayWorkColor(visible,hit.work);
+}
+
+#ifdef IMPOSTOR_BLEND_FOLIAGE
+struct FoliageOutput
+{
+    float4 color : SV_Target0;
+    float depth : SV_Depth;
+};
+
+FoliageOutput MainPS(VertexOutput input)
+#else
+ForwardPassOutput MainPS(VertexOutput input)
+#endif
+{
+#ifndef IMPOSTOR_BLEND_FOLIAGE
+    const bool panelOutline=IsPanelOutline(input);
+    if(panelOutline||ShowRayWork())
+    {
+        ForwardPassOutput debugOutput=(ForwardPassOutput)0;
+        debugOutput.m_depth=input.position.z;
+        debugOutput.m_diffuseColor=float4(panelOutline?float3(.02,1,1):RayWorkColor(input),1);
+        debugOutput.m_normal.rgb=EncodeNormalSignedOctahedron(float3(0,0,1));
+        return debugOutput;
+    }
+#endif
+    SurfaceSample surface = ResolveSurface(input);
+    float2 atlasUv = surface.atlasUv;
+    float4 color = surface.color;
+#ifdef IMPOSTOR_BLEND_FOLIAGE
+    clip(color.a - 0.004);
+#else
+    clip(color.a - MaterialSrg::m_cutoff);
+#endif
+    if(MaterialSrg::m_method==3)
+    {
+        if(MaterialSrg::m_volumeDebug==6) color.rgb=surface.volumeNormal*.5+.5;
+        if(MaterialSrg::m_volumeDebug==8) color.rgb=surface.volumeProperties.yyy;
+    }
+    if (!MaterialSrg::m_relight && !(MaterialSrg::m_method==1 && MaterialSrg::m_captureColors))
+        color.rgb *= MaterialSrg::m_bakedLightingScale;
+    const bool foliageDiagnostic=MaterialSrg::m_method==1&&MaterialSrg::m_cornerLayout==11&&MaterialSrg::m_surfaceCutout;
+    const uint foliageView=foliageDiagnostic?MaterialSrg::m_foliageLightingDebug:0;
+    float3 normal = float3(0, 0, 1);
+    if (MaterialSrg::m_relight && !(MaterialSrg::m_method==1 && MaterialSrg::m_captureColors) && !(MaterialSrg::m_method==3 && MaterialSrg::m_volumeDebug>0 && MaterialSrg::m_volumeDebug<=8))
+    {
+        const bool gradient = MaterialSrg::m_method == 3 && MaterialSrg::m_gaussianGradientLighting;
+        if (!gradient || MaterialSrg::m_hybridSpecular)
+        {
+            float3 lightingNormal;
+            if(MaterialSrg::m_method>=2 || (MaterialSrg::m_method==1 && MaterialSrg::m_cornerLayout>0))
+                lightingNormal=surface.volumeNormal;
+            else
+                lightingNormal=(surface.fillLayer ? MaterialSrg::m_fillNormalDepth.SampleLevel(MaterialSrg::m_sampler,atlasUv,0).xyz :
+                    MaterialSrg::m_normalDepth.SampleLevel(MaterialSrg::m_sampler,atlasUv,0).xyz)*2.0-1.0;
+            normal = normalize(mul(input.normalToWorld, lightingNormal));
+        }
+        const bool dynamicFoliage=MaterialSrg::m_method==1 && MaterialSrg::m_dynamicFoliageLighting && surface.foliageLighting;
+        const bool leaf=dynamicFoliage&&surface.foliageLeaf;
+        const bool volumeLighting=dynamicFoliage&&MaterialSrg::m_foliageVolumeLighting&&surface.foliageVisibility.x>=512;
+        const float volumeStrength=volumeLighting?saturate(MaterialSrg::m_foliageVolumeStrength):0;
+        const float3 toCamera = normalize(input.orthographic ? -input.worldRayReference :
+            input.worldRayReference - input.worldPosition);
+        if(leaf&&dot(normal,toCamera)<0)normal=-normal;
+        float3 irradianceDir = MultiplyVectorQuaternion(gradient ? float3(0, 0, 1) : normal, SceneSrg::m_iblOrientation);
+        float3 diffuse = SceneSrg::m_diffuseEnvMap.SampleLevel(SceneSrg::m_samplerEnv, GetCubemapCoords(irradianceDir), 0).rgb;
+        if(leaf)
+        {
+            const float3 oppositeSky=SceneSrg::m_diffuseEnvMap.SampleLevel(SceneSrg::m_samplerEnv,GetCubemapCoords(-irradianceDir),0).rgb;
+            diffuse=lerp(diffuse,(diffuse+oppositeSky)*.5,saturate(MaterialSrg::m_foliageSkyFill));
+        }
+        diffuse *= exp2(SceneSrg::m_iblExposure);
+        if(volumeLighting)diffuse*=lerp(1,FoliageVolumeSky(surface.foliageVisibility),volumeStrength*.5);
+        const float3 skyIrradiance=diffuse;
+        float3 directionalIrradiance=0;
+        float3 canopyNormal=normal;
+        if(leaf&&dot(surface.localHit,surface.localHit)>1e-6)
+            canopyNormal=normalize(mul(input.normalToWorld,surface.localHit));
+        const bool volumePbr = (!gradient || MaterialSrg::m_hybridSpecular) &&
+            MaterialSrg::m_method >= 2 && MaterialSrg::m_volumeHasPbr;
+        const bool boxSpecular = MaterialSrg::m_method == 1 && MaterialSrg::m_boxSpecularStrength > 0;
+        const bool evaluateSpecular = volumePbr || boxSpecular;
+        const float metallic = volumePbr ? surface.volumeProperties.x : 0.0;
+        const float highlightWidth = MaterialSrg::m_method == 3 ? MaterialSrg::m_gaussianSpecularWidth : 1.0;
+        const float roughness = clamp(dynamicFoliage ? surface.volumeProperties.y+MaterialSrg::m_boxRoughness-.5 : boxSpecular ? MaterialSrg::m_boxRoughness : surface.volumeProperties.y * highlightWidth, 0.06, 1.0);
+        const float3 f0 = lerp(float3(0.04, 0.04, 0.04), color.rgb, metallic);
+        const float ndotv = max(saturate(dot(normal, toCamera)), 1e-4);
+        float3 specular = float3(0, 0, 0);
+        if (evaluateSpecular)
+        {
+            const float3 reflection = MultiplyVectorQuaternion(reflect(-toCamera, normal), SceneSrg::m_iblOrientation);
+            specular = SceneSrg::m_specularEnvMap.SampleLevel(SceneSrg::m_samplerEnv,
+                GetCubemapCoords(reflection), GetRoughnessMip(roughness)).rgb * VolumeEnvironmentBrdf(f0, roughness, ndotv) *
+                exp2(SceneSrg::m_iblExposure);
+            if(dynamicFoliage)specular*=surface.volumeProperties.x;
+            if(volumeLighting)
+                specular*=lerp(1,FoliageVolumeVisibility(surface.foliageVisibility,mul(reflect(-toCamera,normal),input.normalToWorld)),volumeStrength*.5);
+        }
+        const float sunStrength = MaterialSrg::m_method == 3 ? MaterialSrg::m_gaussianSunStrength : 1.0;
+        for (uint index = 0; index < SceneSrg::m_directionalLightCount; ++index)
+        {
+            DirectionalLight light = SceneSrg::m_directionalLights[index];
+            // Match the engine's normalized direction to the light. For leaf
+            // patches, also preserve the low-frequency sun-facing canopy lobe:
+            // random card normals alone cannot communicate light direction.
+            const float3 lightDir=normalize(-light.m_direction);
+            const float sunVisibility=CachedSunVisibility(surface.localHit,mul(lightDir,input.normalToWorld));
+            const float facing=dot(normal,lightDir);
+            float direct = saturate(facing);
+            if(leaf)direct=FoliageDirectIncidence(facing,dot(canopyNormal,lightDir),MaterialSrg::m_foliageTransmission);
+            float volumeVisibility=1;
+            if(volumeLighting)
+            {
+                volumeVisibility=FoliageVolumeVisibility(surface.foliageVisibility,mul(lightDir,input.normalToWorld));
+                const float localIncidence=saturate(facing)+(leaf?saturate(-facing)*saturate(MaterialSrg::m_foliageTransmission):0);
+                direct=lerp(direct,localIncidence*volumeVisibility,volumeStrength);
+            }
+            if (gradient)
+            {
+                const float3 localSun = mul(-light.m_direction, input.normalToWorld);
+                const float3 sunDirection = localSun * rsqrt(max(dot(localSun, localSun), 1e-8));
+                direct = lerp(0.15, 0.85, smoothstep(-1.0, 1.0, dot(surface.radialHit, sunDirection)));
+            }
+            const float directionalStrength=dynamicFoliage?clamp(MaterialSrg::m_foliageSunStrength,0.0,4.0):1.0;
+            const float3 directLight=light.m_rgbIntensityLux*(direct*sunStrength*sunVisibility*directionalStrength/3.14159265);
+            directionalIrradiance+=directLight;
+            diffuse+=directLight;
+            if (evaluateSpecular && dot(normal, lightDir) > 0.0)
+            {
+                const float alpha = roughness * roughness;
+                specular += light.m_rgbIntensityLux * (sunVisibility*directionalStrength*lerp(1,volumeVisibility,volumeStrength)) * SpecularGGX(toCamera, lightDir, normal, f0,
+                    ndotv, alpha * alpha, float3(1, 1, 1));
+            }
+        }
+        if (MaterialSrg::m_method == 3)
+            specular *= MaterialSrg::m_gaussianSpecular;
+        if (boxSpecular)
+            specular *= clamp(MaterialSrg::m_boxSpecularStrength,0.0,2.0)*(dynamicFoliage?2.0:1.0);
+        const float3 diffuseColor=color.rgb*diffuse*(volumePbr?(1.0-metallic):1.0);
+        color.rgb = diffuseColor + (volumePbr?specular:float3(0,0,0));
+        if(MaterialSrg::m_method==3 && MaterialSrg::m_volumeDebug==9) color.rgb=diffuseColor;
+        if(MaterialSrg::m_method==3 && MaterialSrg::m_volumeDebug==10) color.rgb=specular;
+        if (boxSpecular)
+            color.rgb += specular;
+        // Irradiance views are deliberately untinted so low green albedo
+        // cannot hide a missing or misoriented directional light.
+        if(foliageView==1)color.rgb=directionalIrradiance;
+        if(foliageView==2)color.rgb=skyIrradiance;
+        if(foliageView==3)color.rgb=specular;
+    }
+    if(foliageView>0 && foliageView<4 && !MaterialSrg::m_relight)color.rgb=float3(1,.05,.8);
+    if(foliageView==4)color.rgb=surface.foliageLighting?
+        (surface.foliageLeaf?float3(.1,1,.2):float3(.8,.35,.1)):float3(1,.05,.8);
+    if(MaterialSrg::m_method==1 && MaterialSrg::m_repairDebug==3 && surface.repaired)
+        color.rgb=float3(1.0,0.05,0.8);
+#ifdef IMPOSTOR_BLEND_FOLIAGE
+    FoliageOutput output;
+    output.color = float4(color.rgb * color.a, color.a);
+    output.depth = surface.depth;
+#else
+    // Lighting is already evaluated here. Populate the opaque pass outputs
+    // and leave its later lighting stages no albedo or specular to add.
+    ForwardPassOutput output = (ForwardPassOutput)0;
+#if defined(IMPOSTOR_TIGHT_BOUNDS) || defined(IMPOSTOR_SHARED_SURFACE_DEPTH)
+    output.m_depth = min(surface.depth, input.position.z);
+#else
+    output.m_depth = surface.depth;
+#endif
+    output.m_diffuseColor = float4(color.rgb, 1);
+    output.m_normal.rgb = EncodeNormalSignedOctahedron(normal);
+#endif
+    return output;
+}
+
+float DepthPS(VertexOutput input) : SV_Depth
+{
+    if(ShowRayWork()||IsPanelOutline(input))return input.position.z;
+    if(MaterialSrg::m_method==1&&MaterialSrg::m_cornerLayout==11&&MaterialSrg::m_farBillboard)
+    {
+        const SurfaceSample billboard=ResolveFarBillboard(input);
+        clip(billboard.color.a-MaterialSrg::m_cutoff);
+        return input.position.z;
+    }
+    if(MaterialSrg::m_method==1&&MaterialSrg::m_cornerLayout==11&&all(MaterialSrg::m_boxHalfExtents>0))
+    {
+        float depth;const bool valid=ResolveConnectedDepth(input,depth);clip(valid?1:-1);
+#if defined(IMPOSTOR_TIGHT_BOUNDS) || defined(IMPOSTOR_SHARED_SURFACE_DEPTH)
+        return min(depth,input.position.z);
+#else
+        return depth;
+#endif
+    }
+    SurfaceSample surface = ResolveSurface(input);
+    clip(surface.color.a - MaterialSrg::m_cutoff);
+    // Volumes retain their separate depth prepass. BoxForwardDepth writes
+    // its own depth and does not enable the card prepass.
+#ifndef IMPOSTOR_SURFACE_MESH
+    if (MaterialSrg::m_method >= 2)
+        surface.depth = max(0.0, surface.depth - 0.000002);
+#endif
+#if defined(IMPOSTOR_TIGHT_BOUNDS) || defined(IMPOSTOR_SHARED_SURFACE_DEPTH)
+    return min(surface.depth, input.position.z);
+#else
+    return surface.depth;
+#endif
+}
+
+
