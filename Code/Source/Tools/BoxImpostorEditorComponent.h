@@ -35,6 +35,15 @@ namespace BoxImpostor
         void OnStartPlayInEditorBegin() override;
         void OnStopPlayInEditor() override;
         AZ::u32 Bake();
+        AZStd::vector<AZStd::pair<AZ::u32, AZStd::string>> LodChoices() const;
+        void UpdateTierVisibility();
+        AZ::u32 OnSelectedTierChanged();
+        AZ::u32 OnEditTierListChanged();
+        AZ::Crc32 SelectedTierVisibility() const;
+        bool IsSwitchDistanceReadOnly() const;
+        AZ::u32 ApplySwitchDistance();
+        bool m_editTierList = false;
+        float m_switchDistance = 0.f;
         bool StartAutomaticTier();
         bool AppendFarBillboardTier(AZStd::vector<Settings>& tiers);
         void AbortAutomaticBake();

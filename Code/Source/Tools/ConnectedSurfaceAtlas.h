@@ -24,6 +24,7 @@ namespace BoxImpostor::ConnectedSurfaceAtlas
         std::vector<float> texture;unsigned width=1024,height=0,resolution=0;
         size_t lightTransferSections=0,lightVolumeBytes=0;float lightMeanVisibility=0;
         size_t temporaryGridBytes=0,conformedPositions=0;
+        size_t sourceIslands=0,weldedBoundaryPairs=0,duplicateSourceFaces=0,correctedWindingFaces=0,sourceBoundaryEdges=0;
     };
     inline Surface Failed(const char* message){Surface s;s.valid=false;s.error=message;return s;}
     inline bool ValidateTopology(const Surface& s)

@@ -56,7 +56,6 @@ namespace BoxImpostor
         bool Save();
         bool StartConnectedSurface();
         void FinishCapture();
-
         bool BuildSourceTriangles(MeshDistanceField& triangles, SourceSurfaceBake::Mesh* reference=nullptr);
         bool BuildSunShadow();
         bool BakeSourceLighting(float& range);

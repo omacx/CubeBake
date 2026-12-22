@@ -203,10 +203,42 @@ namespace BoxImpostor
         if(!capture.IsReady() || !pass.IsReady()) return fail("Capture assets are not ready; inspect Asset Processor shader/material errors");
         Transform lightWorld=Transform::CreateIdentity(),sourceWorld=Transform::CreateIdentity();
         Vector3 sourceScale=Vector3::CreateOne();
-        if(settings.m_type==TierType::SixViewBox && (settings.m_cachedSunShadow||settings.UsesBakedLighting()))
+        if (settings.m_cachedSunShadow || settings.UsesBakedLighting())
         {
-            if(!settings.m_shadowSun.IsValid() || !Render::DirectionalLightRequestBus::HasHandlers(settings.m_shadowSun))
-                return fail("Select a directional light in Shadow sun entity before baking lighting or cached self-shadow");
+            const auto* sourceScene = RPI::Scene::GetSceneForEntityId(source);
+            const auto usableSun = [&](EntityId id)
+            {
+                return id.IsValid() && Render::DirectionalLightRequestBus::HasHandlers(id) &&
+                    sourceScene && RPI::Scene::GetSceneForEntityId(id) == sourceScene;
+            };
+            if (!usableSun(settings.m_shadowSun))
+            {
+                EntityId onlySun;
+                bool ambiguous = false;
+                Render::DirectionalLightRequestBus::EnumerateHandlers([&](auto*)
+                {
+                    const auto* id = Render::DirectionalLightRequestBus::GetCurrentBusId();
+                    if (id && sourceScene && RPI::Scene::GetSceneForEntityId(*id) == sourceScene)
+                    {
+                        ambiguous = onlySun.IsValid();
+                        onlySun = *id;
+                    }
+                    return !ambiguous;
+                });
+                if (onlySun.IsValid() && !ambiguous)
+                    settings.m_shadowSun = onlySun;
+                else if (settings.UsesBakedLighting())
+                    return fail("Baked color lighting needs a directional light. Choose Shadow sun entity or turn off Bake source lighting.");
+                else
+                {
+                    settings.m_cachedSunShadow = false;
+                    AZ_Warning("BoxImpostor", false,
+                        "Continuing bake without cached self-shadow: choose Shadow sun entity to include it.");
+                }
+            }
+        }
+        if (settings.m_cachedSunShadow || settings.UsesBakedLighting())
+        {
             TransformBus::EventResult(lightWorld,settings.m_shadowSun,&TransformBus::Events::GetWorldTM);
             TransformBus::EventResult(sourceWorld,source,&TransformBus::Events::GetWorldTM);
             NonUniformScaleRequestBus::EventResult(sourceScale,source,&NonUniformScaleRequests::GetScale);
@@ -1004,7 +1036,7 @@ namespace BoxImpostor
             const float maxError=.002f+(100u-AZStd::clamp(m_settings.m_connectedDetailPercent,10u,100u))*.00012f;
             m_connectedFuture=std::async(std::launch::async,[mesh,cancel,progress,budget,maxError]()
             {
-                float error=0;auto surface=std::make_shared<ConnectedSurfaceAtlas::Surface>(SourceConnectedAtlas::Build(*mesh,budget,error,true,maxError));
+                float error=0;auto surface=std::make_shared<ConnectedSurfaceAtlas::Surface>(SourceConnectedAtlas::Build(*mesh,budget,error,true,maxError,true));
                 if(cancel->load())*surface=ConnectedSurfaceAtlas::Failed("Cancelled");
                 progress->store(1);return surface;
             });return true;
@@ -1266,6 +1298,9 @@ namespace BoxImpostor
         const size_t smoothedTexels=0;
         if(!m_connectedSurface||!m_connectedSurface->valid){m_status="Connected reference surface is not ready";return false;}
         const auto stripBounds=StripBounds::FromSurface(*m_connectedSurface);
+        const auto angleBounds=StripBounds::FromViewingAngles(*m_connectedSurface);
+        const bool angleBoundsReady = std::any_of(angleBounds[0].begin(), angleBounds[0].end(),
+            [](unsigned value) { return value != 0; });
         {
             const auto report=AZStd::string::format("{\"bands\":8,\"capturedSamples\":%zu,\"boundsBytes\":256,\"extraTextureBytes\":0,\"sharedSurfaceBounds\":true}",stripBounds.samples);
             if(!WriteText(m_directory+"/ProxyStrips.json",report))return false;
@@ -1280,6 +1315,8 @@ namespace BoxImpostor
             WriteDepthPreview(m_previewDirectory+"/Final_PrimaryDepth.png",m_normalDepth.data(),m_color.data(),width,height);
             IO::SystemFile::Delete((m_previewDirectory+"/Final_Supplemental.png").c_str());
             IO::SystemFile::Delete((m_previewDirectory+"/Final_SupplementalDepth.png").c_str());
+            IO::SystemFile::Delete((m_previewDirectory+"/IslandCapture.json").c_str());
+            IO::SystemFile::Delete((m_previewDirectory+"/SurfaceAlignedColor.json").c_str());
         }
 
         ConnectedColorPacking::Result packedColor;
@@ -1320,6 +1357,15 @@ namespace BoxImpostor
                         static_cast<unsigned>(m_settings.m_captureLayout),m_color.data(),m_normalDepth.data(),m_settings.m_alphaCutoff,m_settings.IsSourceConnectedCapture()))
                     {m_status=connected.error;return false;}
                     const size_t normalSplits=m_settings.IsSourceConnectedCapture()?SourceConnectedAtlas::ApplySourceNormals(connected):0;
+                    if(!connected.foliage&&m_settings.IsSourceConnectedCapture())
+                    {
+                        const auto coverage=SourceConnectedAtlas::AuditCoverage(connected,m_settings.m_resolution,static_cast<unsigned>(m_settings.m_captureLayout),m_color.data(),m_settings.m_alphaCutoff);
+                        const auto topology=AZStd::string::format(
+                            R"({"surfaceIslands":%zu,"weldedBoundaryPairs":%zu,"duplicateFacesRemoved":%zu,"correctedWindingFaces":%zu,"preservedIrregularEdges":%zu,"coveredSamples":%zu,"interiorSamples":%zu,"interiorMisses":%zu,"silhouetteMisses":%zu,"runtimeTextureOverheadBytes":0})",
+                            connected.sourceIslands,connected.weldedBoundaryPairs,connected.duplicateSourceFaces,connected.correctedWindingFaces,connected.sourceBoundaryEdges,coverage.covered,coverage.interior,coverage.interiorMisses,coverage.silhouetteMisses);
+                        if(!WriteText(m_directory+"/SourceTopology.json",topology))return false;
+                        if(!m_previewDirectory.empty())WriteText(m_previewDirectory+"/SourceTopology.json",topology);
+                    }
                     if(connected.lightTransferSections)
                     {
                         const auto report=AZStd::string::format("{\"gridResolution\":64,\"sections\":%zu,\"meanVisibility\":%.6f,\"temporaryGridBytes\":%zu,\"extraRuntimeTextureBytes\":0}",connected.lightTransferSections,connected.lightMeanVisibility,connected.lightVolumeBytes);
@@ -1421,6 +1467,26 @@ namespace BoxImpostor
             const auto& b=stripBounds.bands[band];
             material+=AZStd::string::format(",\"impostor.stripLow%u\":[%.9g,%.9g,%.9g,%u],\"impostor.stripHigh%u\":[%.9g,%.9g,%.9g,0]",
                 band,b.low[0],b.low[1],b.low[2],b.valid ? 1u : 0u,band,b.high[0],b.high[1],b.high[2]);
+        }
+        if (angleBoundsReady)
+        {
+            material += ",\"impostor.angleStripsReady\":true";
+            for (unsigned angle = 0; angle < angleBounds.size(); ++angle)
+                for (unsigned group = 0; group < 4; ++group)
+                {
+                    const auto* values = &angleBounds[angle][4*group];
+                    material += AZStd::string::format(",\"impostor.angleStrips%u_%u\":[%u,%u,%u,%u]",
+                        angle,group,values[0],values[1],values[2],values[3]);
+                }
+        }
+        if (m_settings.IsSourceConnectedCapture())
+        {
+            for (unsigned face = 0; face < 6; ++face)
+            {
+                const auto bands = StripBounds::FarFace(m_color.data(), m_settings.m_resolution, face);
+                material += AZStd::string::format(",\"impostor.farStrips%u\":[%u,%u,%u,%u]",
+                    face, bands[0], bands[1], bands[2], bands[3]);
+            }
         }
         material+=AZStd::string::format(",\"impostor.hasSunShadow\":%s,\"impostor.useSunShadow\":%s,\"impostor.sunShadow\":\"%s\",\"impostor.sunShadowDirection\":[%.9g,%.9g,%.9g]",
             cachedShadow ? "true" : "false",cachedShadow ? "true" : "false",cachedShadow ? atlasFiles.sunShadow.c_str() : "",

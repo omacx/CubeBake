@@ -66,3 +66,10 @@ This is an experimental beta under active development, provided as source code. 
 ## Licensing
 
 CubeBake is licensed under the [MIT License](LICENSE.md). Existing third-party copyrights and licensing terms are preserved; see [Third-party notices](THIRD_PARTY_NOTICES.md) for exact upstream license texts and dependency credits. For the papers and public technical discussions that informed development, see [Research and acknowledgments](RESEARCH.md).
+
+### Terrain-cell batching
+
+Enable `r_meshInstancingEnabled` in the project's graphics quality settings.
+Check **Batch in terrain cells** on any shared-surface LOD tier. Matching baked
+materials and render settings can share a draw group in each 64-meter cell.
+The checkbox is off by default and can be changed without rebaking.

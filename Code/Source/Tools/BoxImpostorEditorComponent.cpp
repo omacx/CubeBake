@@ -29,11 +29,13 @@ namespace BoxImpostor
     {
         if(auto* sc=azrtti_cast<AZ::SerializeContext*>(context))
         {
-            sc->Class<BoxImpostorEditorComponent,AzToolsFramework::Components::EditorComponentBase>()->Version(10)
+            sc->Class<BoxImpostorEditorComponent,AzToolsFramework::Components::EditorComponentBase>()->Version(11)
                 ->Field("Settings",&BoxImpostorEditorComponent::m_settings)->Field("PendingMaterial",&BoxImpostorEditorComponent::m_pendingMaterial)
                 ->Field("LodChain", &BoxImpostorEditorComponent::m_chain)
                 ->Field("PendingBakeRevision", &BoxImpostorEditorComponent::m_pendingBakeRevision)
                 ->Field("SelectedTier", &BoxImpostorEditorComponent::m_selectedTier)
+                ->Field("EditTierList", &BoxImpostorEditorComponent::m_editTierList)
+                ->Field("SwitchDistance", &BoxImpostorEditorComponent::m_switchDistance)
                 ->Field("GenerateAutomaticLods", &BoxImpostorEditorComponent::m_generateAutomaticLods)
                 ->Field("AutomaticLodPreset", &BoxImpostorEditorComponent::m_automaticLodPreset)
                 ->Field("PendingVoxel", &BoxImpostorEditorComponent::m_pendingVoxel)
@@ -55,6 +57,23 @@ namespace BoxImpostor
                     ->Attribute(AZ::Edit::Attributes::Category,"Rendering")
                     ->Attribute(AZ::Edit::Attributes::AppearsInAddComponentMenu,AZ_CRC_CE("Game"))
                     ->Attribute(AZ::Edit::Attributes::AutoExpand,true)
+                    ->DataElement(AZ::Edit::UIHandlers::ComboBox, &BoxImpostorEditorComponent::m_selectedTier, "LOD",
+                        "Select a tier to edit and preview. LOD 0 shows the source mesh.")
+                    ->Attribute(AZ::Edit::Attributes::GenericValueList, &BoxImpostorEditorComponent::LodChoices)
+                    ->Attribute(AZ::Edit::Attributes::ChangeNotify, &BoxImpostorEditorComponent::OnSelectedTierChanged)
+                    ->Attribute(AZ::Edit::Attributes::ReadOnly, &BoxImpostorEditorComponent::IsBakePending)
+                    ->DataElement(0, &BoxImpostorEditorComponent::m_preview, "Preview selected LOD",
+                        "Turn off to check automatic switching while editing the selected tier.")
+                    ->DataElement(0, &BoxImpostorEditorComponent::m_editTierList, "Edit full LOD list", "Show every tier and allow adding, removing or reordering tiers.")
+                    ->Attribute(AZ::Edit::Attributes::ChangeNotify, &BoxImpostorEditorComponent::OnEditTierListChanged)
+                    ->Attribute(AZ::Edit::Attributes::ReadOnly, &BoxImpostorEditorComponent::IsBakePending)
+                    ->DataElement(0, &BoxImpostorEditorComponent::m_switchDistance, "Switch distance",
+                        "Enter a distance from the object center using the current perspective viewport as reference. CubeBake saves the equivalent screen-height threshold.")
+                    ->Attribute(AZ::Edit::Attributes::Suffix, " m")
+                    ->Attribute(AZ::Edit::Attributes::Min, 0.001f)
+                    ->Attribute(AZ::Edit::Attributes::Visibility, &BoxImpostorEditorComponent::SelectedTierVisibility)
+                    ->Attribute(AZ::Edit::Attributes::ReadOnly, &BoxImpostorEditorComponent::IsSwitchDistanceReadOnly)
+                    ->Attribute(AZ::Edit::Attributes::ChangeNotify, &BoxImpostorEditorComponent::ApplySwitchDistance)
                     ->DataElement(0, &BoxImpostorEditorComponent::m_chain, "LOD chain", "")
                     ->DataElement(0, &BoxImpostorEditorComponent::m_generateAutomaticLods, "Generate automatic LOD chain", "Bake three connected tiers and a fourth color-only billboard using one full set of captures. Existing LODs remain active until all new tiers are imported.")
                     ->Attribute(AZ::Edit::Attributes::Visibility,&BoxImpostorEditorComponent::AutomaticLodVisibility)
@@ -65,12 +84,9 @@ namespace BoxImpostor
                     ->EnumAttribute(AutoLod::Preset::Quality,"Quality")
                     ->Attribute(AZ::Edit::Attributes::Visibility,&BoxImpostorEditorComponent::AutomaticLodVisibility)
                     ->Attribute(AZ::Edit::Attributes::ReadOnly,&BoxImpostorEditorComponent::IsBakePending)
-                    ->DataElement(0, &BoxImpostorEditorComponent::m_selectedTier, "Bake / preview tier",
-                        "Choose the tier number. The first list entry is LOD 1.")
-                    ->Attribute(AZ::Edit::Attributes::Min, 1u)
                     ->DataElement(0, &BoxImpostorEditorComponent::m_lightingBakeStatus, "Active lighting", "Reads the material actually assigned to the selected tier, not the pending bake settings.")
                     ->Attribute(AZ::Edit::Attributes::ReadOnly,true)
-                    ->UIElement(AZ::Edit::UIHandlers::Button,"Bake / Rebake","Bake the source mesh into the selected LOD tier")
+                    ->UIElement(AZ::Edit::UIHandlers::Button,"Bake / Rebake","Bake the selected impostor tier or regenerate the automatic chain. Source preview uses LOD 1, and the far billboard rebakes its shared capture.")
                     ->Attribute(AZ::Edit::Attributes::ButtonText,"Bake / Rebake")
                     ->Attribute(AZ::Edit::Attributes::ChangeNotify,&BoxImpostorEditorComponent::Bake)
                     ->Attribute(AZ::Edit::Attributes::ReadOnly,&BoxImpostorEditorComponent::IsBakePending)
@@ -81,7 +97,6 @@ namespace BoxImpostor
                         "Open PNG capture previews for the selected tier, or its baked atlas folder if previews are not available")
                     ->Attribute(AZ::Edit::Attributes::ButtonText,"Open capture folder")
                     ->Attribute(AZ::Edit::Attributes::ChangeNotify,&BoxImpostorEditorComponent::OpenBakeFolder)
-                    ->DataElement(0,&BoxImpostorEditorComponent::m_preview,"Preview proxy","Force the impostor in the Editor. Turn off to use automatic distance switching.")
                     ->DataElement(0, &BoxImpostorEditorComponent::m_lodStatus, "Editor LOD", "Which representation is active in the Editor viewport")
                     ->Attribute(AZ::Edit::Attributes::ReadOnly, true)
                     ->DataElement(0, &BoxImpostorEditorComponent::m_lodDiagnostic, "LOD measurement", "Live screen-height percentage, switching thresholds and camera distance for the first eligible tier. Updates twice per second. No rebake needed.")
@@ -99,6 +114,61 @@ namespace BoxImpostor
             }
         }
     }
+    AZStd::vector<AZStd::pair<AZ::u32, AZStd::string>> BoxImpostorEditorComponent::LodChoices() const
+    {
+        AZStd::vector<AZStd::pair<AZ::u32, AZStd::string>> choices;
+        choices.emplace_back(0u, "LOD 0 - Source mesh");
+        for (size_t index = 0; index < m_chain.m_tiers.size(); ++index)
+        {
+            choices.emplace_back(aznumeric_cast<AZ::u32>(index + 1), AZStd::string::format("LOD %zu", index + 1));
+        }
+        return choices;
+    }
+
+    void BoxImpostorEditorComponent::UpdateTierVisibility()
+    {
+        m_selectedTier = AZStd::min(m_selectedTier, aznumeric_cast<AZ::u32>(m_chain.m_tiers.size()));
+        m_chain.m_editTierList = m_editTierList;
+        for (size_t index = 0; index < m_chain.m_tiers.size(); ++index)
+        {
+            m_chain.m_tiers[index].m_lodEditorVisible = m_editTierList || index + 1 == m_selectedTier;
+        }
+    }
+
+    AZ::u32 BoxImpostorEditorComponent::OnSelectedTierChanged()
+    {
+        m_preview = true;
+        return OnEditTierListChanged();
+    }
+
+    AZ::u32 BoxImpostorEditorComponent::OnEditTierListChanged()
+    {
+        UpdateTierVisibility();
+        return AZ::Edit::PropertyRefreshLevels::EntireTree;
+    }
+
+    AZ::Crc32 BoxImpostorEditorComponent::SelectedTierVisibility() const
+    {
+        return m_selectedTier && m_selectedTier <= m_chain.m_tiers.size() ?
+            AZ::Edit::PropertyVisibility::Show : AZ::Edit::PropertyVisibility::Hide;
+    }
+
+    bool BoxImpostorEditorComponent::IsSwitchDistanceReadOnly() const
+    {
+        return IsBakePending() || m_playing || m_proxy.GetLodDiagnostic().perspectiveCoverageScale <= 0.f;
+    }
+
+    AZ::u32 BoxImpostorEditorComponent::ApplySwitchDistance()
+    {
+        if (!IsSwitchDistanceReadOnly() && m_selectedTier && m_selectedTier <= m_chain.m_tiers.size() && m_switchDistance > 0.f)
+        {
+            const float scale = m_proxy.GetLodDiagnostic().perspectiveCoverageScale;
+            m_chain.m_tiers[m_selectedTier - 1].m_threshold = AZStd::clamp(scale / m_switchDistance, 0.0001f, 1.f);
+            SetDirty();
+        }
+        return AZ::Edit::PropertyRefreshLevels::ValuesOnly;
+    }
+
     void BoxImpostorEditorComponent::Activate()
     {
         EditorComponentBase::Activate();
@@ -121,6 +191,7 @@ namespace BoxImpostor
                 m_pendingSettings.m_type = tier.m_type;
             }
         }
+        UpdateTierVisibility();
         AzToolsFramework::EditorEntityContextNotificationBus::Handler::BusConnect();
         AZ::TickBus::Handler::BusConnect();
     }
@@ -256,8 +327,9 @@ namespace BoxImpostor
             tiers.back().m_captureLayout!=BoxCaptureLayout::SourceConnectedFaces6)return false;
         Settings far=tiers.back();far.m_tierId=AZ::Uuid::CreateRandom();
         far.m_threshold=AZStd::min(AutoLod::FarBillboardHeight(m_automaticLodPreset),tiers.back().m_threshold*.5f);
+        far.m_batchByTerrainCell=m_chain.m_tiers.size()>3&&m_chain.m_tiers[3].m_batchByTerrainCell;
         far.m_farBillboard=true;far.m_castSceneShadows=false;far.m_cachedSunShadow=false;
-        far.m_fitProxyStrips=false;far.m_sharedSurfaceEarlyDepth=false;far.m_foliageVolumeLighting=false;
+        far.m_fitProxyStrips=m_chain.m_tiers.size()>3&&m_chain.m_tiers[3].m_fitProxyStrips;far.m_sharedSurfaceEarlyDepth=false;far.m_foliageVolumeLighting=false;
         far.m_showRayWork=false;far.m_showPanelOutlines=false;far.m_boxSpecularStrength=0.f;
         tiers.push_back(AZStd::move(far));return true;
     }
@@ -297,12 +369,30 @@ namespace BoxImpostor
             m_status="Retrying saved bake";
             return AZ::Edit::PropertyRefreshLevels::EntireTree;
         }
-        if (m_selectedTier == 0 || m_selectedTier > m_chain.m_tiers.size())
+        if (m_chain.m_tiers.empty())
         {
-            m_status = "Choose an LOD tier to bake";
+            m_status = "Add an impostor LOD tier before baking";
             return AZ::Edit::PropertyRefreshLevels::EntireTree;
         }
-        auto& templateTier=m_chain.m_tiers[m_selectedTier-1];
+
+        // Preview selection is independent of which tier owns the capture.
+        size_t bakeIndex = m_selectedTier > 0 && m_selectedTier <= m_chain.m_tiers.size() ? m_selectedTier - 1 : 0;
+        const auto& selected = m_chain.m_tiers[bakeIndex];
+        if (selected.IsFarBillboard() && selected.m_streamAutomaticMaterial)
+        {
+            const auto owner = AZStd::find_if(m_chain.m_tiers.begin(), m_chain.m_tiers.end(), [&](const Settings& tier)
+            {
+                return !tier.IsFarBillboard() && selected.m_material.GetId().IsValid() &&
+                    tier.m_material.GetId() == selected.m_material.GetId();
+            });
+            if (owner == m_chain.m_tiers.end())
+            {
+                m_status = "The far billboard has no capture to rebake. Select a connected LOD and bake it first.";
+                return AZ::Edit::PropertyRefreshLevels::EntireTree;
+            }
+            bakeIndex = static_cast<size_t>(owner - m_chain.m_tiers.begin());
+        }
+        const auto& templateTier = m_chain.m_tiers[bakeIndex];
         if(m_generateAutomaticLods&&templateTier.m_type==TierType::SixViewBox)
         {
             AbortAutomaticBake();
@@ -310,6 +400,8 @@ namespace BoxImpostor
             for(const auto& stage:plan)
             {
                 Settings generated=templateTier;
+                const size_t tierIndex=m_autoTiers.size();
+                generated.m_batchByTerrainCell=tierIndex<m_chain.m_tiers.size()&&m_chain.m_tiers[tierIndex].m_batchByTerrainCell;
                 generated.m_tierId=AZ::Uuid::CreateRandom();
                 generated.m_material.Reset();generated.m_surfaceModel.Reset();generated.m_bakedTextureBytes=0;
                 generated.m_captureLayout=static_cast<BoxCaptureLayout>(stage.layout);generated.m_farBillboard=false;
@@ -327,12 +419,7 @@ namespace BoxImpostor
         }
         m_baker.EndCaptureReuse();
         m_proxy.Reset();
-        auto& tier = m_chain.m_tiers[m_selectedTier - 1];
-        if(tier.IsFarBillboard()&&tier.m_streamAutomaticMaterial)
-        {
-            m_status="LOD 4 shares LOD 3 textures; select LOD 3 to rebake";
-            return AZ::Edit::PropertyRefreshLevels::EntireTree;
-        }
+        auto& tier = m_chain.m_tiers[bakeIndex];
         if (tier.IsVoxel())
         {
             if (tier.m_tierId.IsNull())
@@ -1000,7 +1087,10 @@ namespace BoxImpostor
                         else if(++m_autoIndex==m_autoTiers.size())
                         {
                             AppendFarBillboardTier(m_autoTiers);
-                            m_proxy.Reset();m_chain.m_tiers=AZStd::move(m_autoTiers);m_selectedTier=1;
+                            m_proxy.Reset();m_chain.m_tiers=AZStd::move(m_autoTiers);
+                            UpdateTierVisibility();
+                            AzToolsFramework::ToolsApplicationEvents::Bus::Broadcast(
+                                &AzToolsFramework::ToolsApplicationEvents::InvalidatePropertyDisplay, AzToolsFramework::Refresh_EntireTree);
                             AbortAutomaticBake();m_status="Automatic LOD chain ready (3 connected + far billboard)";
                         }
                         else StartAutomaticTier();
@@ -1064,7 +1154,19 @@ namespace BoxImpostor
         }
         else if (!m_baker.Busy())
         {
-            lodStatus = m_proxy.Tick(GetEntityId(), m_chain, m_preview ? AZStd::max(m_selectedTier, 1u) : 0u);
+            const size_t previewTier = m_preview ? (m_selectedTier ? m_selectedTier : Proxy::PreviewSource) : 0u;
+            lodStatus = m_proxy.Tick(GetEntityId(), m_chain, previewTier);
+            if (m_selectedTier && m_selectedTier <= m_chain.m_tiers.size())
+            {
+                const float scale = m_proxy.GetLodDiagnostic().perspectiveCoverageScale;
+                const float threshold = m_chain.m_tiers[m_selectedTier - 1].m_threshold;
+                const float distance = threshold > 0.f ? scale / threshold : 0.f;
+                if (m_switchDistance != distance)
+                {
+                    m_switchDistance = distance;
+                    changed = true;
+                }
+            }
             if (const size_t tier = m_proxy.GetVisibleTier(); tier != 0)
                 lodStatus = AZStd::string::format("LOD %zu - %s", tier, lodStatus.c_str());
             m_lodDiagnosticSeconds+=AZStd::clamp(deltaTime,0.f,1.f);

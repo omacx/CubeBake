@@ -2,6 +2,10 @@
 #include "ImpostorMath.h"
 #include "Tools/BoxCapturePolicy.h"
 #include <optional>
+#include <algorithm>
+#include <map>
+#include <tuple>
+#include <cmath>
 #include "Tools/VolumeOptimization.h"
 #include "Tools/WeakProxyCache.h"
 #include <AzCore/Component/NonUniformScaleBus.h>
@@ -11,6 +15,7 @@
 #include <Atom/RPI.Public/Image/StreamingImage.h>
 #include <AzCore/Component/TransformBus.h>
 #include <AzCore/Console/IConsole.h>
+#include <AzCore/Interface/Interface.h>
 #include <AzCore/Serialization/SerializeContext.h>
 #include <AzCore/Serialization/EditContext.h>
 #include <Atom/RPI.Public/Scene.h>
@@ -34,11 +39,12 @@ namespace BoxImpostor
     void Settings::Reflect(AZ::ReflectContext* context)
     {
         auto* sc=azrtti_cast<AZ::SerializeContext*>(context); if(!sc) return;
-        sc->Class<Settings>()->Version(57)
+        sc->Class<Settings>()->Version(58)
             ->Field("SharedCornerDepth", &Settings::m_sharedCornerDepth)
             ->Field("ConnectedSurfaceResolution", &Settings::m_connectedSurfaceResolution)
             ->Field("ConnectedDetailPercent", &Settings::m_connectedDetailPercent)
             ->Field("StreamAutomaticMaterial", &Settings::m_streamAutomaticMaterial)
+            ->Field("BatchByTerrainCell", &Settings::m_batchByTerrainCell)
             ->Field("FarBillboard", &Settings::m_farBillboard)
             ->Field("BakedTextureBytes", &Settings::m_bakedTextureBytes)
             ->Field("SkipEmptySpace", &Settings::m_skipEmptySpace)
@@ -130,10 +136,12 @@ namespace BoxImpostor
         {
             ec->Class<Settings>("LOD tier", "")
                 ->ClassElement(AZ::Edit::ClassElements::EditorData, "")
+                ->Attribute(AZ::Edit::Attributes::Visibility, &Settings::LodEditorVisibility)
                 ->DataElement(AZ::Edit::UIHandlers::ComboBox, &Settings::m_type, "Type", "Provided by Eight-corner Box Impostor")
                 ->EnumAttribute(TierType::SixViewBox, "Eight-corner Box Impostor")
                 ->Attribute(AZ::Edit::Attributes::ReadOnly, true)
                 ->Attribute(AZ::Edit::Attributes::ChangeNotify, AZ::Edit::PropertyRefreshLevels::EntireTree)
+                ->DataElement(0, &Settings::m_batchByTerrainCell, "Batch in terrain cells [Live]", "Group compatible shared-surface instances in 64-meter terrain cells when this tier is active. Requires Atom mesh instancing.")
                 ->DataElement(0, &Settings::m_threshold, "Screen height [Live]", "Enter this tier below this fraction of screen height. List nearer tiers first.")
                 ->Attribute(AZ::Edit::Attributes::Min, 0.0001f)->Attribute(AZ::Edit::Attributes::Max, 1.f)
                 ->ClassElement(AZ::Edit::ClassElements::Group, "Capture / Bake")
@@ -279,7 +287,7 @@ namespace BoxImpostor
                 ->Attribute(AZ::Edit::Attributes::Visibility,&Settings::LightweightSettingsVisibility)
                 ->ClassElement(AZ::Edit::ClassElements::Group, "Performance / Memory")
                 ->Attribute(AZ::Edit::Attributes::AutoExpand, false)
-                ->DataElement(0, &Settings::m_fitProxyStrips, "Fit billboard strips [Bake/Live]", "Fit eight horizontal proxy strips using projected captured-surface bounds. Live toggle after one rebake with this build. Reduces empty pixel shading; does not fill holes. Older bakes safely keep full strips until rebaked.")
+                ->DataElement(0, &Settings::m_fitProxyStrips, "Fit billboard strips [Bake/Live]", "Fit eight horizontal proxy strips to the surface bounds or the far billboard silhouette. Live toggle after one rebake with this build. Reduces empty pixel shading; does not fill holes. Older bakes safely keep full strips until rebaked.")
                 ->Attribute(AZ::Edit::Attributes::Visibility, &Settings::SixViewVisibility)
                 ->DataElement(0, &Settings::m_sharedSurfaceEarlyDepth, "Early depth rejection [Bake/Live]", "Use conservative front depth bounds to reject pixels already occluded by scene depth. Requires shared surface bounds from a new bake. Live toggle; preserves reconstructed depth and alpha holes.")
                 ->Attribute(AZ::Edit::Attributes::Visibility, &Settings::SharedSurfaceVisibility)
@@ -481,12 +489,18 @@ namespace BoxImpostor
         return m_type == TierType::Octahedral ? AZ::Edit::PropertyVisibility::Show : AZ::Edit::PropertyVisibility::Hide;
     }
 
+    AZ::Crc32 Settings::LodEditorVisibility() const
+    {
+        return m_lodEditorVisible ? AZ::Edit::PropertyVisibility::Show : AZ::Edit::PropertyVisibility::Hide;
+    }
+
     void LodChain::Reflect(AZ::ReflectContext* context)
     {
         auto* sc = azrtti_cast<AZ::SerializeContext*>(context);
         if (!sc) return;
-        sc->Class<LodChain>()->Version(1)
+        sc->Class<LodChain>()->Version(3)
             ->Field("Tiers", &LodChain::m_tiers)
+            ->Field("Lod3BatchLayer", &LodChain::m_legacyLod3BatchLayer)
             ->Field("Hysteresis", &LodChain::m_hysteresis)
             ->Field("UseVoxelLod", &LodChain::m_useVoxelLod)
             ->Field("Initialized", &LodChain::m_initialized);
@@ -496,6 +510,7 @@ namespace BoxImpostor
                 ->ClassElement(AZ::Edit::ClassElements::EditorData, "")
                 ->Attribute(AZ::Edit::Attributes::Visibility, AZ::Edit::PropertyVisibility::ShowChildrenOnly)
                 ->DataElement(0, &LodChain::m_tiers, "LOD tiers", "The first entry is LOD 1. The source mesh supplies LOD 0.")
+                ->Attribute(AZ::Edit::Attributes::ContainerCanBeModified, &LodChain::m_editTierList)
                 ->Attribute(AZ::Edit::Attributes::ContainerReorderAllow, true)
                 ->DataElement(0, &LodChain::m_hysteresis, "Hysteresis", "At 0.15, switch out below 85% of the threshold and switch back above 115%.")
                 ->Attribute(AZ::Edit::Attributes::Min, 0.f)->Attribute(AZ::Edit::Attributes::Max, 0.9f);
@@ -504,6 +519,10 @@ namespace BoxImpostor
 
     void LodChain::Initialize(Settings& legacy)
     {
+        if(m_legacyLod3BatchLayer&&m_tiers.size()>=3)
+            m_tiers[2].m_batchByTerrainCell=true;
+        m_legacyLod3BatchLayer=0;
+
         if (m_initialized) return;
         m_initialized = true;
         m_hysteresis = legacy.m_hysteresis;
@@ -637,7 +656,7 @@ namespace BoxImpostor
             setLive("impostor.pairScales", settings.m_pairScales.GetClamp(AZ::Vector3(.95f),AZ::Vector3(1.05f)));
             setLive("impostor.surfaceFootprintScale", AZStd::clamp(settings.m_surfaceFootprintScale,1.f,2.f));
             setLive("impostor.farBillboard",settings.IsFarBillboard());
-            setLive("impostor.fitProxyStrips", settings.m_fitProxyStrips&&!settings.IsFarBillboard());
+            setLive("impostor.fitProxyStrips", settings.m_fitProxyStrips);
             setLive("impostor.sharedSurfaceEarlyDepth", settings.m_sharedSurfaceEarlyDepth&&!settings.IsFarBillboard());
             setLive("impostor.boxSpecularStrength",settings.IsFarBillboard()?0.f:AZStd::clamp(settings.m_boxSpecularStrength,0.f,2.f));
             setLive("impostor.boxRoughness", AZStd::clamp(settings.m_boxRoughness,.06f,1.f));
@@ -715,8 +734,22 @@ namespace BoxImpostor
         AZ::u32 revision=0;
         AZStd::array<float,17> values{};
         AZ::u32 options=0;
-        bool operator==(const SharedProxyKey& other)const
-        {return asset==other.asset&&revision==other.revision&&values==other.values&&options==other.options;}
+        bool batchByCell=false;
+        double cellX=0,cellY=0;
+
+        bool operator<(const SharedProxyKey& other) const
+        {
+            if(asset!=other.asset)return std::less<const AZ::RPI::MaterialAsset*>{}(asset,other.asset);
+            const auto group=std::tie(revision,options,batchByCell,cellX,cellY);
+            const auto otherGroup=std::tie(other.revision,other.options,other.batchByCell,other.cellX,other.cellY);
+            if(group!=otherGroup)return group<otherGroup;
+            return std::lexicographical_compare(values.begin(),values.end(),other.values.begin(),other.values.end());
+        }
+        bool operator==(const SharedProxyKey& other) const
+        {
+            return asset==other.asset&&revision==other.revision&&values==other.values&&options==other.options&&
+                batchByCell==other.batchByCell&&cellX==other.cellX&&cellY==other.cellY;
+        }
     };
     static SharedProxyKey MakeSharedProxyKey(const Settings& settings,bool sceneDepth,bool castSceneShadow)
     {
@@ -754,15 +787,15 @@ namespace BoxImpostor
         // renderer resources after the last prefab instance releases them.
         static WeakProxyCache<SharedProxyResources> cache;
         static std::weak_ptr<AZ::Data::Asset<AZ::RPI::ModelAsset>> commonCard;
-        return cache.Acquire(key,[&]()->std::shared_ptr<SharedProxyResources>
+        const auto create=[&]()->std::shared_ptr<SharedProxyResources>
         {
             using namespace AZ;
             auto resource=std::make_shared<SharedProxyResources>();resource->key=key;
-            resource->model=commonCard.lock();
+            if(!key.batchByCell)resource->model=commonCard.lock();
             if(!resource->model)
             {
                 auto model=MakeProxyMesh(nullptr,true);if(!model.IsReady())return {};
-                resource->model=std::make_shared<Data::Asset<RPI::ModelAsset>>(AZStd::move(model));commonCard=resource->model;
+                resource->model=std::make_shared<Data::Asset<RPI::ModelAsset>>(AZStd::move(model));if(!key.batchByCell)commonCard=resource->model;
             }
             resource->material=RPI::Material::Create(settings.m_material);if(!resource->material)return {};
             auto material=resource->material;
@@ -776,7 +809,23 @@ namespace BoxImpostor
             if(sceneDepth.IsValid())material->SetPropertyValue(sceneDepth,bool(key.options&(1u<<4)));
             if(material->NeedsCompile())material->Compile();
             return resource;
-        });
+        };
+        if(!key.batchByCell)return cache.Acquire(key,create);
+
+        // Atom groups matching model/material pairs. A separate proxy model
+        // per cell gives each cell its own draw group without copying textures.
+        static std::map<SharedProxyKey,std::weak_ptr<SharedProxyResources>> cellCache;
+        static unsigned misses=0;
+        if(auto found=cellCache.find(key);found!=cellCache.end())
+            if(auto resource=found->second.lock())return resource;
+        if(++misses%128==0)
+        {
+            for(auto it=cellCache.begin();it!=cellCache.end();)
+                if(it->second.expired())it=cellCache.erase(it);else ++it;
+        }
+        auto resource=create();
+        if(resource)cellCache[key]=resource;
+        return resource;
     }
     void Proxy::UpdateFineBricks(const AZStd::array<uint32_t, 4>& mask, uint32_t grid, const AZ::Vector3& cameraDirection, float coverage,
         const AZ::Data::AssetId& materialId, const Settings& settings)
@@ -993,11 +1042,17 @@ namespace BoxImpostor
         const float radius=modelRadius*std::abs(world.GetUniformScale());
         const auto& projection = view->GetViewToClipMatrix();
         const bool perspective = std::abs(projection.GetElement(3, 3)) < 0.5f;
-        const float coverage = radius * nonUniformScale.GetAbs().GetMaxElement() * std::abs(projection.GetElement(1, 1)) /
-            (perspective ? AZStd::max(distance, 0.001f) : 1.f);
+        const float coverageScale = radius * nonUniformScale.GetAbs().GetMaxElement() * std::abs(projection.GetElement(1, 1));
+        const float coverage = coverageScale / (perspective ? AZStd::max(distance, 0.001f) : 1.f);
+        m_lodDiagnostic.perspectiveCoverageScale = perspective ? coverageScale : 0.f;
         m_lodDiagnostic.valid=true;
         m_lodDiagnostic.coverage=coverage;
         m_lodDiagnostic.distance=distance;
+        if (previewTier == PreviewSource)
+        {
+            Reset();
+            return "LOD 0 - Source mesh (forced preview)";
+        }
         size_t selected = 0;
         std::optional<Settings> streamedSettings;
         const bool streamedChain=!chain.m_tiers.empty()&&AZStd::all_of(chain.m_tiers.begin(),chain.m_tiers.end(),
@@ -1195,7 +1250,25 @@ namespace BoxImpostor
         const bool sceneDepth=sharedEligible&&!settings.IsFarBillboard()&&settings.m_sharedSurfaceEarlyDepth&&settings.m_sharedSceneDepth&&HasSharedSceneDepth(scene);
         const bool castSceneShadow=settings.IsSourceConnectedCapture()&&!settings.IsFarBillboard()&&settings.m_castSceneShadows&&settings.m_sceneShadowCoverage>0.f&&
             Math::UseSceneShadow(m_sceneShadowActive&&m_activeTier==selected,distance,settings.m_sceneShadowDistance);
-        const auto sharedKey=sharedEligible?MakeSharedProxyKey(settings,sceneDepth,castSceneShadow):SharedProxyKey{};
+        auto sharedKey=sharedEligible?MakeSharedProxyKey(settings,sceneDepth,castSceneShadow):SharedProxyKey{};
+        const bool wantsCellBatch=sharedEligible&&settings.m_batchByTerrainCell;
+        bool meshInstancing=false;
+        if(wantsCellBatch)
+        {
+            if(auto* console=AZ::Interface<AZ::IConsole>::Get())
+                console->GetCvarValue("r_meshInstancingEnabled",meshInstancing);
+        }
+        if(wantsCellBatch&&meshInstancing)
+        {
+            const Vector3 cellPosition=world.TransformPoint(settings.m_center*nonUniformScale);
+            if(cellPosition.IsFinite())
+            {
+                constexpr double cellSize = 64.0;
+                sharedKey.batchByCell=true;
+                sharedKey.cellX=std::floor(double(cellPosition.GetX())/cellSize);
+                sharedKey.cellY=std::floor(double(cellPosition.GetY())/cellSize);
+            }
+        }
         const bool groupChanged=sharedEligible!=bool(m_sharedResources)||(sharedEligible&&!(m_sharedResources->key==sharedKey));
         if (groupChanged || !m_mesh.IsValid() || m_usingVoxel != useVoxel || m_usingBox != useBox ||
             m_usingTightBounds != tightBounds || m_blendingFoliage != blendFoliage || m_proxyAssetId != assetId)
@@ -1460,6 +1533,8 @@ namespace BoxImpostor
             m_showing = show;
         }
         if (!m_showing) return "Source mesh";
+        if(sharedKey.batchByCell)return "Terrain cell batched proxy";
+        if(wantsCellBatch&&!meshInstancing)return "Proxy (terrain batching requires Atom mesh instancing)";
         if (m_usingVoxel) return "Voxel mesh proxy";
         if (settings.IsVolumetricBillboard()) return "Volumetric billboard proxy";
         if (settings.IsLightweightGaussian()) return "Lightweight Gaussian proxy";

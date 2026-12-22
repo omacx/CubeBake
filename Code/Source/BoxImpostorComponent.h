@@ -97,6 +97,7 @@ namespace BoxImpostor
         uint32_t m_connectedSurfaceResolution=64;
         uint32_t m_connectedDetailPercent=100;
         bool m_streamAutomaticMaterial=false;
+        bool m_batchByTerrainCell = false;
         bool m_farBillboard=false;
         bool IsFarBillboard() const {return m_farBillboard&&IsSourceConnectedCapture()&&m_captureLayout!=BoxCaptureLayout::SourceConnectedCorners8;}
         uint32_t m_bakedTextureBytes=0;
@@ -183,6 +184,8 @@ namespace BoxImpostor
         float m_padding=0.08f;
         float m_alphaCutoff=0.5f;
         float m_threshold=0.08f;
+        AZ::Crc32 LodEditorVisibility() const;
+        bool m_lodEditorVisible=true;
         float m_hysteresis=0.15f;
         bool m_useVoxelLod = true;
         bool m_sixViewBox = true;
@@ -203,6 +206,8 @@ namespace BoxImpostor
         void Initialize(Settings& legacy);
         void QueueBakedAssets();
         AZStd::vector<Settings> m_tiers;
+        bool m_editTierList=true;
+        AZ::u32 m_legacyLod3BatchLayer = 0;
         float m_hysteresis = 0.15f;
         bool m_useVoxelLod = true;
         bool m_initialized = false;
@@ -217,9 +222,11 @@ namespace BoxImpostor
         {
             bool valid=false;
             float coverage=0,distance=0,enter=0,exit=0;
+            float perspectiveCoverageScale=0;
             size_t ready=0,tier=0;
         };
         const LodDiagnostic& GetLodDiagnostic() const { return m_lodDiagnostic; }
+        static constexpr size_t PreviewSource = static_cast<size_t>(-1);
         const char* Tick(AZ::EntityId source, const LodChain& chain, size_t previewTier = 0);
         size_t GetVisibleTier() const { return m_showing ? m_activeTier : 0; }
         void Reset();

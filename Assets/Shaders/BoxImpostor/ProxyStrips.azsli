@@ -1,5 +1,23 @@
 // Depth-derived bounds are projected into eight screen-card bands. This is
 // vertex-only work; the existing depth/color reconstruction is unchanged.
+float FitFarStrip(float x, uint band, uint face)
+{
+    float4 pairs = MaterialSrg::m_farStrips5;
+    if (face == 0) pairs = MaterialSrg::m_farStrips0;
+    if (face == 1) pairs = MaterialSrg::m_farStrips1;
+    if (face == 2) pairs = MaterialSrg::m_farStrips2;
+    if (face == 3) pairs = MaterialSrg::m_farStrips3;
+    if (face == 4) pairs = MaterialSrg::m_farStrips4;
+    band = min(band, 7u);
+    const uint stored = uint(pairs[band / 2]);
+    if (stored == 0) return x;
+    const uint range = ((stored - 1) >> (12 * (band % 2))) & 4095u;
+    const uint left = range & 63u;
+    const uint right = range >> 6;
+    if (right <= left) return 0;
+    return 2.0 * float(x < 0 ? left : right) / 63.0 - 1.0;
+}
+
 float4 StripLow(uint i)
 {
     if(i==0) return MaterialSrg::m_stripLow0;
@@ -27,13 +45,90 @@ float4 ProjectStripBounds(float3 lo,float3 hi,float3 right,float3 up,float3 dire
     const float3 center=(lo+hi)*.5,extent=(hi-lo)*.5;
     const float depth=dot(center,direction),radius=dot(extent,abs(direction));
     if(!orthographic && distance<=depth+radius+1e-4) return float4(-1,-1,1,1);
-    const float nearScale=orthographic ? 1.0 : distance/(distance-depth+radius);
-    const float farScale=orthographic ? 1.0 : distance/(distance-depth-radius);
     const float2 c=float2(dot(center,right),dot(center,up));
     const float2 e=float2(dot(extent,abs(right)),dot(extent,abs(up)));
-    const float2 a=(c-e)*nearScale,b=(c-e)*farScale,d=(c+e)*nearScale,f=(c+e)*farScale;
-    return float4(min(min(a,b),min(d,f)),max(max(a,b),max(d,f)));
+    if (orthographic)
+        return float4(c-e,c+e);
+
+    // A perspective projection reaches its extrema at the corners of a
+    // box in front of the camera. Keep horizontal position and depth paired.
+    const float3 x=extent.x*float3(right.x,up.x,direction.x);
+    const float3 y=extent.y*float3(right.y,up.y,direction.y);
+    const float3 z=extent.z*float3(right.z,up.z,direction.z);
+    const float3 centerInCard=float3(c,depth);
+    float2 low=1e20,high=-1e20;
+    [unroll] for (uint corner=0;corner<8;++corner)
+    {
+        const float3 projectedCorner=centerInCard+
+            ((corner&1u)?x:-x)+((corner&2u)?y:-y)+((corner&4u)?z:-z);
+        const float2 projected=projectedCorner.xy*(distance/(distance-projectedCorner.z));
+        low=min(low,projected);
+        high=max(high,projected);
+    }
+    return float4(low,high);
 }
+float4 ProjectConnectedBand(float3 lo,float3 hi,float3 right,float3 up,float3 direction,
+    float distance,bool orthographic,float bottom,float top)
+{
+    if (orthographic)
+        return ProjectStripBounds(lo,hi,right,up,direction,distance,true);
+
+    const float3 center=(lo+hi)*.5,extent=(hi-lo)*.5;
+    const float depth=dot(center,direction);
+    if (distance<=depth+dot(extent,abs(direction))+1e-4)
+        return float4(-1,-1,1,1);
+
+    const float3 x=extent.x*float3(right.x,up.x,direction.x);
+    const float3 y=extent.y*float3(right.y,up.y,direction.y);
+    const float3 z=extent.z*float3(right.z,up.z,direction.z);
+    const float3 centerInCard=float3(dot(center,right),dot(center,up),depth);
+    float2 projected[8];
+    float2 wholeLow=1e20,wholeHigh=-1e20;
+    float2 low=1e20,high=-1e20;
+    [unroll] for (uint corner=0;corner<8;++corner)
+    {
+        const float3 vertex=centerInCard+
+            ((corner&1u)?x:-x)+((corner&2u)?y:-y)+((corner&4u)?z:-z);
+        projected[corner]=vertex.xy*(distance/(distance-vertex.z));
+        wholeLow=min(wholeLow,projected[corner]);
+        wholeHigh=max(wholeHigh,projected[corner]);
+        if (projected[corner].y>=bottom && projected[corner].y<=top)
+        {
+            low=min(low,projected[corner]);
+            high=max(high,projected[corner]);
+        }
+    }
+
+    if (wholeHigh.y<bottom || wholeLow.y>top) return float4(1e20,1e20,-1e20,-1e20);
+    if (wholeLow.y>=bottom && wholeHigh.y<=top) return float4(wholeLow,wholeHigh);
+
+    // An extremum in the horizontal band is either a projected corner
+    // or an intersection between a box edge and one of the band edges.
+    [loop] for (uint axis=0;axis<3;++axis)
+    {
+        const uint bit=1u<<axis;
+        [loop] for (uint corner=0;corner<8;++corner)
+        {
+            if (corner&bit) continue;
+            const float2 a=projected[corner],b=projected[corner|bit];
+            const float minY=min(a.y,b.y),maxY=max(a.y,b.y);
+            if (minY<bottom && maxY>bottom)
+            {
+                const float edge=lerp(a.x,b.x,(bottom-a.y)/(b.y-a.y));
+                low=min(low,float2(edge,bottom));
+                high=max(high,float2(edge,bottom));
+            }
+            if (minY<top && maxY>top)
+            {
+                const float edge=lerp(a.x,b.x,(top-a.y)/(b.y-a.y));
+                low=min(low,float2(edge,top));
+                high=max(high,float2(edge,top));
+            }
+        }
+    }
+    return float4(low,high);
+}
+
 float FitProxyStrip(float side,uint band,float3 right,float3 up,float3 direction,float distance,bool orthographic)
 {
     band=min(band,7u);
@@ -66,25 +161,253 @@ float SharedSurfaceFront(float3 direction)
     return front+.002;
 }
 
-// Connected camera and shadow strips: reuse the existing eight 3D
-// cluster bounds. Clip the vertical extent as well as the width, and
-// use only clusters intersecting this strip to bound its nearest depth.
-float2 FitConnectedStrip(float2 position,uint band,float3 right,float3 up,float3 direction,float distance,bool orthographic,out float front)
+// One set per view direction, shared by all instances of a baked material.
+struct PackedAngleStrips
 {
-    band=min(band,7u);
-    const float bottom=-1+.25*band,top=bottom+.25;
+    float4 values[4];
+};
+PackedAngleStrips LoadAngleStrips(uint angle)
+{
+    PackedAngleStrips packed;
+    switch (angle)
+    {
+    case 0:
+        packed.values[0] = MaterialSrg::m_angleStrips0_0;
+        packed.values[1] = MaterialSrg::m_angleStrips0_1;
+        packed.values[2] = MaterialSrg::m_angleStrips0_2;
+        packed.values[3] = MaterialSrg::m_angleStrips0_3;
+        break;
+    case 1:
+        packed.values[0] = MaterialSrg::m_angleStrips1_0;
+        packed.values[1] = MaterialSrg::m_angleStrips1_1;
+        packed.values[2] = MaterialSrg::m_angleStrips1_2;
+        packed.values[3] = MaterialSrg::m_angleStrips1_3;
+        break;
+    case 2:
+        packed.values[0] = MaterialSrg::m_angleStrips2_0;
+        packed.values[1] = MaterialSrg::m_angleStrips2_1;
+        packed.values[2] = MaterialSrg::m_angleStrips2_2;
+        packed.values[3] = MaterialSrg::m_angleStrips2_3;
+        break;
+    case 3:
+        packed.values[0] = MaterialSrg::m_angleStrips3_0;
+        packed.values[1] = MaterialSrg::m_angleStrips3_1;
+        packed.values[2] = MaterialSrg::m_angleStrips3_2;
+        packed.values[3] = MaterialSrg::m_angleStrips3_3;
+        break;
+    case 4:
+        packed.values[0] = MaterialSrg::m_angleStrips4_0;
+        packed.values[1] = MaterialSrg::m_angleStrips4_1;
+        packed.values[2] = MaterialSrg::m_angleStrips4_2;
+        packed.values[3] = MaterialSrg::m_angleStrips4_3;
+        break;
+    case 5:
+        packed.values[0] = MaterialSrg::m_angleStrips5_0;
+        packed.values[1] = MaterialSrg::m_angleStrips5_1;
+        packed.values[2] = MaterialSrg::m_angleStrips5_2;
+        packed.values[3] = MaterialSrg::m_angleStrips5_3;
+        break;
+    case 6:
+        packed.values[0] = MaterialSrg::m_angleStrips6_0;
+        packed.values[1] = MaterialSrg::m_angleStrips6_1;
+        packed.values[2] = MaterialSrg::m_angleStrips6_2;
+        packed.values[3] = MaterialSrg::m_angleStrips6_3;
+        break;
+    case 7:
+        packed.values[0] = MaterialSrg::m_angleStrips7_0;
+        packed.values[1] = MaterialSrg::m_angleStrips7_1;
+        packed.values[2] = MaterialSrg::m_angleStrips7_2;
+        packed.values[3] = MaterialSrg::m_angleStrips7_3;
+        break;
+    case 8:
+        packed.values[0] = MaterialSrg::m_angleStrips8_0;
+        packed.values[1] = MaterialSrg::m_angleStrips8_1;
+        packed.values[2] = MaterialSrg::m_angleStrips8_2;
+        packed.values[3] = MaterialSrg::m_angleStrips8_3;
+        break;
+    case 9:
+        packed.values[0] = MaterialSrg::m_angleStrips9_0;
+        packed.values[1] = MaterialSrg::m_angleStrips9_1;
+        packed.values[2] = MaterialSrg::m_angleStrips9_2;
+        packed.values[3] = MaterialSrg::m_angleStrips9_3;
+        break;
+    case 10:
+        packed.values[0] = MaterialSrg::m_angleStrips10_0;
+        packed.values[1] = MaterialSrg::m_angleStrips10_1;
+        packed.values[2] = MaterialSrg::m_angleStrips10_2;
+        packed.values[3] = MaterialSrg::m_angleStrips10_3;
+        break;
+    case 11:
+        packed.values[0] = MaterialSrg::m_angleStrips11_0;
+        packed.values[1] = MaterialSrg::m_angleStrips11_1;
+        packed.values[2] = MaterialSrg::m_angleStrips11_2;
+        packed.values[3] = MaterialSrg::m_angleStrips11_3;
+        break;
+    case 12:
+        packed.values[0] = MaterialSrg::m_angleStrips12_0;
+        packed.values[1] = MaterialSrg::m_angleStrips12_1;
+        packed.values[2] = MaterialSrg::m_angleStrips12_2;
+        packed.values[3] = MaterialSrg::m_angleStrips12_3;
+        break;
+    case 13:
+        packed.values[0] = MaterialSrg::m_angleStrips13_0;
+        packed.values[1] = MaterialSrg::m_angleStrips13_1;
+        packed.values[2] = MaterialSrg::m_angleStrips13_2;
+        packed.values[3] = MaterialSrg::m_angleStrips13_3;
+        break;
+    case 14:
+        packed.values[0] = MaterialSrg::m_angleStrips14_0;
+        packed.values[1] = MaterialSrg::m_angleStrips14_1;
+        packed.values[2] = MaterialSrg::m_angleStrips14_2;
+        packed.values[3] = MaterialSrg::m_angleStrips14_3;
+        break;
+    case 15:
+        packed.values[0] = MaterialSrg::m_angleStrips15_0;
+        packed.values[1] = MaterialSrg::m_angleStrips15_1;
+        packed.values[2] = MaterialSrg::m_angleStrips15_2;
+        packed.values[3] = MaterialSrg::m_angleStrips15_3;
+        break;
+    case 16:
+        packed.values[0] = MaterialSrg::m_angleStrips16_0;
+        packed.values[1] = MaterialSrg::m_angleStrips16_1;
+        packed.values[2] = MaterialSrg::m_angleStrips16_2;
+        packed.values[3] = MaterialSrg::m_angleStrips16_3;
+        break;
+    case 17:
+        packed.values[0] = MaterialSrg::m_angleStrips17_0;
+        packed.values[1] = MaterialSrg::m_angleStrips17_1;
+        packed.values[2] = MaterialSrg::m_angleStrips17_2;
+        packed.values[3] = MaterialSrg::m_angleStrips17_3;
+        break;
+    case 18:
+        packed.values[0] = MaterialSrg::m_angleStrips18_0;
+        packed.values[1] = MaterialSrg::m_angleStrips18_1;
+        packed.values[2] = MaterialSrg::m_angleStrips18_2;
+        packed.values[3] = MaterialSrg::m_angleStrips18_3;
+        break;
+    case 19:
+        packed.values[0] = MaterialSrg::m_angleStrips19_0;
+        packed.values[1] = MaterialSrg::m_angleStrips19_1;
+        packed.values[2] = MaterialSrg::m_angleStrips19_2;
+        packed.values[3] = MaterialSrg::m_angleStrips19_3;
+        break;
+    case 20:
+        packed.values[0] = MaterialSrg::m_angleStrips20_0;
+        packed.values[1] = MaterialSrg::m_angleStrips20_1;
+        packed.values[2] = MaterialSrg::m_angleStrips20_2;
+        packed.values[3] = MaterialSrg::m_angleStrips20_3;
+        break;
+    case 21:
+        packed.values[0] = MaterialSrg::m_angleStrips21_0;
+        packed.values[1] = MaterialSrg::m_angleStrips21_1;
+        packed.values[2] = MaterialSrg::m_angleStrips21_2;
+        packed.values[3] = MaterialSrg::m_angleStrips21_3;
+        break;
+    case 22:
+        packed.values[0] = MaterialSrg::m_angleStrips22_0;
+        packed.values[1] = MaterialSrg::m_angleStrips22_1;
+        packed.values[2] = MaterialSrg::m_angleStrips22_2;
+        packed.values[3] = MaterialSrg::m_angleStrips22_3;
+        break;
+    case 23:
+        packed.values[0] = MaterialSrg::m_angleStrips23_0;
+        packed.values[1] = MaterialSrg::m_angleStrips23_1;
+        packed.values[2] = MaterialSrg::m_angleStrips23_2;
+        packed.values[3] = MaterialSrg::m_angleStrips23_3;
+        break;
+    case 24:
+        packed.values[0] = MaterialSrg::m_angleStrips24_0;
+        packed.values[1] = MaterialSrg::m_angleStrips24_1;
+        packed.values[2] = MaterialSrg::m_angleStrips24_2;
+        packed.values[3] = MaterialSrg::m_angleStrips24_3;
+        break;
+    case 25:
+        packed.values[0] = MaterialSrg::m_angleStrips25_0;
+        packed.values[1] = MaterialSrg::m_angleStrips25_1;
+        packed.values[2] = MaterialSrg::m_angleStrips25_2;
+        packed.values[3] = MaterialSrg::m_angleStrips25_3;
+        break;
+    default:
+        packed = (PackedAngleStrips)0;
+        break;
+    }
+    return packed;
+}
+
+float3 DecodeAngleStrip(uint code)
+{
+    return float3(code&255u,(code>>8)&255u,code>>16)*(4.0/255.0)-2.0;
+}
+
+float4 ConnectedStripEnvelope(float bottom,float top,float3 fitRight,float3 fitUp,float3 fitDirection,
+    float distance,bool orthographic,bool useAngles,bool clipToBand,PackedAngleStrips packed,out float front)
+{
     float left=1,rightEdge=-1,lowY=1,highY=-1;
     front=-1e20;
     for(uint i=0;i<8;++i)
     {
-        const float4 lo=StripLow(i),hi=StripHigh(i);
-        if(lo.w<.5)continue;
-        const float4 bounds=ProjectStripBounds(lo.xyz,hi.xyz,right,up,direction,distance,orthographic);
+        float3 lo,hi;
+        if (useAngles)
+        {
+            const uint4 group=uint4(packed.values[i/2]);
+            lo=DecodeAngleStrip(group[(i%2)*2]);
+            hi=DecodeAngleStrip(group[(i%2)*2+1]);
+            if (any(lo>hi))continue;
+        }
+        else
+        {
+            const float4 oldLow=StripLow(i);
+            if(oldLow.w<.5)continue;
+            lo=oldLow.xyz;
+            hi=StripHigh(i).xyz;
+        }
+        const float4 bounds=clipToBand ?
+            ProjectConnectedBand(lo,hi,fitRight,fitUp,fitDirection,distance,orthographic,bottom-.001,top+.001) :
+            ProjectStripBounds(lo,hi,fitRight,fitUp,fitDirection,distance,orthographic);
         if(bounds.w<bottom||bounds.y>top)continue;
         left=min(left,bounds.x-.001);rightEdge=max(rightEdge,bounds.z+.001);
         lowY=min(lowY,bounds.y-.001);highY=max(highY,bounds.w+.001);
-        front=max(front,dot(select(direction>=0,hi.xyz,lo.xyz),direction));
+        front=max(front,dot(select(fitDirection>=0,hi,lo),fitDirection));
     }
+    return float4(left,lowY,rightEdge,highY);
+}
+
+// Keep the original camera-aligned panels. Only their conservative
+// bounds change as the camera selects a different baked orientation.
+float2 FitConnectedStrip(float2 position,uint band,float3 right,float3 up,float3 direction,float distance,bool orthographic,out float front)
+{
+    band=min(band,7u);
+    const float bottom=-1+.25*band,top=bottom+.25;
+    float3 fitRight=right,fitUp=up,fitDirection=direction;
+    PackedAngleStrips packed=(PackedAngleStrips)0;
+    // This projects the baked boxes from the actual camera, including at
+    // close range. Each box already has a conservative near-camera fallback.
+    const bool useAngles=MaterialSrg::m_angleStripsReady && !orthographic && distance>1e-4;
+    if (useAngles)
+    {
+        const float3 magnitude=abs(direction);
+        const float threshold=.5*max(magnitude.x,max(magnitude.y,magnitude.z));
+        const int3 axis=int3(select(magnitude>=threshold,sign(direction),float3(0,0,0)));
+        const uint code=uint(axis.x+3*axis.y+9*axis.z+13);
+        packed=LoadAngleStrips(code>13 ? code-1 : code);
+        const float3 normal=normalize(float3(axis));
+        const float3 u=CaptureRight(normal),v=cross(normal,u);
+        fitRight=float3(dot(right,u),dot(right,v),dot(right,normal));
+        fitUp=float3(dot(up,u),dot(up,v),dot(up,normal));
+        fitDirection=float3(dot(direction,u),dot(direction,v),dot(direction,normal));
+    }
+    float4 envelope=ConnectedStripEnvelope(bottom,top,fitRight,fitUp,fitDirection,distance,orthographic,useAngles,true,packed,front);
+    if (useAngles && abs(direction.z)>.75)
+    {
+        // Steep views can give an oriented box more depth overlap than the
+        // original clusters. Intersect two conservative envelopes there.
+        float oldFront;
+        const float4 original=ConnectedStripEnvelope(bottom,top,right,up,direction,distance,
+            orthographic,false,false,packed,oldFront);
+        envelope=float4(max(envelope.xy,original.xy),min(envelope.zw,original.zw));
+        front=min(front,oldFront);
+    }
+    const float left=envelope.x,lowY=envelope.y,rightEdge=envelope.z,highY=envelope.w;
     if(rightEdge<left)return float2(0,position.y);
     front+=.002;
     return float2(position.x<0?clamp(left,-1,1):clamp(rightEdge,-1,1),
