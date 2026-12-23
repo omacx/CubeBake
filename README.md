@@ -12,6 +12,15 @@ A standalone O3DE gem for baking static meshes into multi-view impostors and aut
 - Optional foliage lighting, shadow casting, fitted panels and depth rejection.
 - Capture, preview and LOD debugging in the Editor.
 
+## Capture layouts
+
+The dotted lines show the capture directions. Muted cameras sit behind the cube.
+
+| Six faces | Eight corners | Combined · 14 views |
+| --- | --- | --- |
+| ![Six green cameras centered on the cube faces](docs/images/cubebake-six-faces-tinted.png) | ![Eight purple cameras aimed inward from the cube corners](docs/images/cubebake-eight-corners-tinted.png) | ![All 14 cameras on one cube, with green face cameras and purple corner cameras](docs/images/cubebake-combined-14-views.png) |
+| One view straight in from each face. | One diagonal view from each corner. | Both sets in a single bake. |
+
 ## Installation (Windows)
 
 Initial beta targets O3DE SDK 2.8.0 (`o3de-sdk==2.8.0`); other SDK versions and platforms have not been verified. This is a source gem, so a C++ build environment compatible with your O3DE installation is required. The gem requires Atom Feature Common and Common Features Atom. It does not require the original ImpostorGem, other impostor gems or VolumeTexture.
